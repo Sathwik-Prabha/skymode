@@ -3,7 +3,7 @@ SKYMODE v2 is a weather PWA built with React, TypeScript, Vite and Three.js. It 
 
 **Live demo:** https://sathwik-prabha.github.io/skymode/
 
-![SKYMODE live weather dashboard](docs/dashboard.jpg)
+![SKYMODE morning theme in Los Angeles](docs/theme-morning-los-angeles.jpg)
 
 ## Features
 - Live forecasts, next 6 hours, 24-hour and 7-day views, air quality and climate insights
@@ -11,6 +11,15 @@ SKYMODE v2 is a weather PWA built with React, TypeScript, Vite and Three.js. It 
 - 3D Sky Observatory, city comparison, saved cities, precipitation radar
 - Outfit and garden planning, weather alerts, installable PWA with offline caching
 - Weather Assistant through a server endpoint; no API key in the frontend
+
+## Themes
+The sky background follows the city's local time of day:
+
+| Morning — Los Angeles | Afternoon |
+| --- | --- |
+| ![SKYMODE morning theme in Los Angeles](docs/theme-morning-los-angeles.jpg) | ![SKYMODE afternoon theme](docs/theme-afternoon.jpg) |
+| **Evening — Johannesburg** | **Night — Singapore** |
+| ![SKYMODE evening theme in Johannesburg](docs/theme-evening-johannesburg.jpg) | ![SKYMODE night theme in Singapore](docs/theme-night-singapore.jpg) |
 
 ## Local development
 Requires Node.js 24 and npm. Dependency installation, type checking, unit tests and production build passed in the audit environment; the production build and PWA build pass, along with 77 utility tests.
@@ -26,9 +35,7 @@ npm run dev
 Open http://127.0.0.1:3000. For development only. No secrets or paid services are required for the intended zero-cost configuration, subject to third-party free API terms and limits. Weather Assistant needs VITE_WEATHER_API_URL pointing to a deployed worker/server with a Gemini key in server secrets. Do not expose the development server publicly.
 
 ## Data and privacy
-Forecasts, air quality, historical weather and geocoding use Open-Meteo (https://open-meteo.com/) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Data is transformed and displayed by the application. The hosted free API is limited to non-commercial use and provider rate limits; the project license does not override these terms. Weather alerts also use the US National Weather Service where supported. Reverse geocoding uses BigDataCloud only for the calling browser’s current location obtained with permission; follow its client-side fair-use policy. Geolocation requires permission; query coordinates may be sent to data providers. Settings and saved cities may be stored in browser local storage.
-
-Forecasts and advisories are informational; follow official weather and emergency guidance.
+Forecasts, air quality, historical weather and geocoding use Open-Meteo (https://open-meteo.com/) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Data is transformed and displayed by the application. The hosted free API is limited to non-commercial use; check current terms and self-host for commercial deployment. Saved cities and preferences stay in local browser storage. The Weather Assistant sends the current weather context and your question to the configured server endpoint; do not enter personal or sensitive information. Forecasts and advisories are informational; follow official weather and emergency guidance.
 
 ## Release status
-v2 major update. Original source and artwork are licensed under MIT; see LICENSE and THIRD_PARTY_NOTICES.md. Deployed live on GitHub Pages; every push to main auto-deploys.
+v2 major update. Original source and artwork are licensed under MIT; see LICENSE and THIRD_PARTY_NOTICES.md. Verify the deployed endpoint, privacy notice, accessibility, performance, and third-party terms before production or commercial use.
