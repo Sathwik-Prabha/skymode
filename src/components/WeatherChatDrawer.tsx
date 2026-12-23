@@ -127,6 +127,7 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
 
+  const sendingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -209,7 +210,8 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
   const sendMessage = useCallback(
     async (rawText: string) => {
       const trimmed = rawText.trim().slice(0, MAX_CHAT_MESSAGE_CHARS);
-      if (!trimmed || streaming) return;
+      if (!trimmed || streaming || sendingRef.current) return;
+      sendingRef.current = true;
 
       setErrorMessage(null);
       setLastFailedPrompt(null);
@@ -275,6 +277,7 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
         setLastFailedPrompt(trimmed);
       } finally {
         if (abortRef.current === controller) {
+          sendingRef.current = false;
           abortRef.current = null;
           setStreaming(false);
           setStreamingMessageId(null);
@@ -294,6 +297,7 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
 
   const handleClearChat = useCallback(() => {
     abortRef.current?.abort();
+    sendingRef.current = false;
     abortRef.current = null;
     setStreaming(false);
     setStreamingMessageId(null);

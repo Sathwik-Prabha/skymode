@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../../worker/weather-chat-worker.js';
+
+const origin = 'http://localhost:3000';
+let requestId = 0;
+function send(body: string, headers: Record<string, string> = {}) {
+  return worker.fetch(new Request(origin + '/api/weather-chat', {
+    method: 'POST',
+    headers: { Origin: origin, 'CF-Connecting-IP': 'test-' + requestId++, ...headers },
+    body,
+  }), { GEMINI_API_KEY: 'mock' });
+}
+
+function reply(parts: unknown[]) {
+  return Response.json({ candidates: [{ content: { role: 'model', parts } }] });
+}
+
+test('Worker checks the origin, declared size and actual UTF-8 bytes including the boundary', async t => {
+  t.mock.method(globalThis, 'fetch', async () => reply([{ text: 'OK' }]));
+  assert.equal((await send('{}', { Origin: '' })).status, 403);
+  assert.equal((await send('{}', { Origin: 'https://example.org' })).status, 403);
+  assert.equal((await send('{}', { 'Content-Length': '24001' })).status, 413);
+  const raw = JSON.stringify({ message: '東京' });
+  const exact = raw + ' '.repeat(24000 - Buffer.byteLength(raw));
+  assert.equal((await send(exact)).status, 200);
+  assert.equal((await send(exact + ' ', { 'Content-Length': '1' })).status, 413);
+  assert.equal((await send(JSON.stringify({ message: '日'.repeat(9000) }))).status, 413);
+});
+
+test('Worker rejects a malformed Gemini success and preserves upstream throttling', async t => {
+  const replies = [new Response('bad json'), Response.json({}), Response.json({ candidates: [] }),
+    Response.json({ candidates: [{}] }), reply([]), reply([{ text: ' ' }]), new Response('', { status: 429 })];
+  t.mock.method(globalThis, 'fetch', async () => replies.shift());
+  for (const expected of [502, 502, 502, 502, 502, 502, 429]) {
+    const res = await send('{"message":"forecast"}');
+    assert.equal(res.status, expected);
+    assert.ok((await res.json()).error);
+  }
+});
+
+test('Gemini deadline stays active while reading the JSON response body', async t => {
+  let expire!: () => void;
+  const timers = new Set<() => void>();
+  t.mock.method(globalThis, 'setTimeout', (fn: () => void, ms: number) => {
+    timers.add(fn);
+    if (ms === 10000) expire = fn;
+    return fn;
+  });
+  t.mock.method(globalThis, 'clearTimeout', (timer: () => void) => timers.delete(timer));
+  let active = false;
+  t.mock.method(globalThis, 'fetch', async (_url: string, { signal }: { signal: AbortSignal }) => ({
+    ok: true, status: 200,
+    async json() {
+      active = timers.has(expire);
+      expire();
+      signal.throwIfAborted();
+    },
+  }));
+  const res = await send('{"message":"forecast"}');
+  assert.equal(res.status, 504);
+  assert.equal(active, true);
+  assert.equal(timers.size, 0);
+});
+
+test('short follow-ups keep dashboard data separate and every lookup gets a matching response', async t => {
+  const requests: any[] = [];
+  const forecasts: URL[] = [];
+  const calls = ['A', 'B', 'C', 'D'].map(city => ({
+    functionCall: { name: 'get_city_weather', id: city, args: { city } },
+  }));
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const u = new URL(url);
+    if (u.hostname === 'generativelanguage.googleapis.com') {
+      requests.push(JSON.parse(String(init.body)));
+      return reply(requests.length % 2 ? calls : [{ text: 'Sunny' }]);
+    }
+    if (u.hostname === 'geocoding-api.open-meteo.com') {
+      const name = u.searchParams.get('name')!;
+      return Response.json({ results: [{ name, latitude: name.charCodeAt(0), longitude: 4 }] });
+    }
+    if (u.hostname === 'air-quality-api.open-meteo.com') {
+      return Response.json({ current: { us_aqi: 30, pm2_5: 3, pm10: 9 } });
+    }
+    forecasts.push(u);
+    return Response.json({ current: { temperature_2m: 12 }, daily: { time: Array(7).fill('2026-12-23') } });
+  });
+  for (const [temperature, wind, tempUnit, windUnit] of [
+    ['°C', 'mph', 'celsius', 'mph'], ['°F', 'kmh', 'fahrenheit', 'kmh'],
+    ['°C', 'kmh', 'celsius', 'kmh'],
+  ]) {
+    const weatherContext = 'Dashboard: Sydney ' + temperature + ' ' + wind;
+    const res = await send(JSON.stringify({
+      message: 'tomorrow', weatherContext, history: [{ role: 'model', text: 'Rain in Tokyo' }],
+    }));
+    assert.equal(res.status, 200);
+    const first = requests.at(-2);
+    assert.deepEqual(first.contents.at(-1), { role: 'user', parts: [{ text: 'tomorrow' }] });
+    assert.equal(first.contents[0].parts[0].text, 'Rain in Tokyo');
+    assert.ok(first.systemInstruction.parts[0].text.includes(weatherContext));
+    const parts = requests.at(-1).contents.at(-1).parts;
+    assert.deepEqual(parts.map((p: any) => p.functionResponse.id), ['A', 'B', 'C', 'D']);
+    assert.match(parts[3].functionResponse.response.error, /Too many simultaneous lookups/);
+    const result = parts[0].functionResponse.response;
+    assert.equal(result.daily_7day.length, 7);
+    assert.equal(result.air_quality.pm2_5, 3);
+    assert.equal(result.units.temperature, temperature);
+    assert.equal(forecasts.at(-1)?.searchParams.get('temperature_unit'), tempUnit);
+    assert.equal(forecasts.at(-1)?.searchParams.get('wind_speed_unit'), windUnit);
+  }
+  assert.equal(forecasts.length, 9);
+});
+
+test('geocoder outage, empty results and ambiguous cities are distinct', async t => {
+  let responses: any[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const u = new URL(url);
+    if (u.hostname === 'generativelanguage.googleapis.com') {
+      const last = JSON.parse(String(init.body)).contents.at(-1);
+      if (last.parts[0].functionResponse) {
+        responses = last.parts.map((part: any) => part.functionResponse.response);
+        return reply([{ text: 'Which city?' }]);
+      }
+      return reply(['Offline', 'Missing', 'Springfield'].map(city => ({
+        functionCall: { name: 'get_city_weather', args: { city } },
+      })));
+    }
+    if (u.hostname === 'nominatim.openstreetmap.org') return Response.json([]);
+    if (u.searchParams.get('name') === 'Offline') return new Response('', { status: 503 });
+    if (u.searchParams.get('name') === 'Missing') return Response.json({ results: [] });
+    return Response.json({ results: [1, 2].map(latitude => ({
+      name: 'Springfield', admin1: 'State ' + latitude, latitude, longitude: 1,
+    })) });
+  });
+  assert.equal((await send('{"message":"Compare"}')).status, 200);
+  assert.equal(responses[0].upstreamError, true);
+  assert.match(responses[0].error, /temporarily unavailable/);
+  assert.match(responses[1].error, /not found/);
+  assert.equal(responses[2].ambiguous, true);
+  assert.equal(responses[2].options.length, 2);
+});
+
+test('best-effort per-IP throttle returns 429 with a retry interval', async () => {
+  const headers = { 'CF-Connecting-IP': 'local-rate-test' };
+  for (let n = 0; n < 12; n++) assert.equal((await send('{}', headers)).status, 400);
+  const res = await send('{}', headers);
+  assert.equal(res.status, 429);
+  assert.ok(Number(res.headers.get('Retry-After')) > 0);
+});

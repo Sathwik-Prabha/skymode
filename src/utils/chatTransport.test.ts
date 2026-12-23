@@ -63,3 +63,26 @@ test('timeout and manual stop cancel a pending chat request', async t => {
   controller.abort();
   await assert.rejects(stopped, { name: 'AbortError' });
 });
+
+test('POST keeps the last eight usable turns and limits each to 2000 characters', async t => {
+  const bodies: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    bodies.push(String(init.body));
+    return Response.json({ text: 'OK' });
+  });
+  const history = Array.from({ length: 15 }, (_, i) => ({
+    id: String(i), createdAt: i, role: 'user' as const,
+    text: i === 13 ? '  ' : String(i) + 'x'.repeat(2500), error: i === 12,
+  }));
+  await streamWeatherChat({ ...params, history });
+  const turns: { text: string }[] = JSON.parse(bodies[0]).history;
+  assert.deepEqual(turns.map(m => parseInt(m.text)), [5, 6, 7, 8, 9, 10, 11, 14]);
+  assert.ok(turns.every(m => m.text.length === 2000));
+
+  await streamWeatherChat({
+    ...params, history: history.map(m => ({ ...m, text: m.id + '日'.repeat(2000) })),
+    weatherContext: '日'.repeat(4000),
+  });
+  assert.ok(Buffer.byteLength(bodies[1]) <= 24_000);
+  assert.ok(JSON.parse(bodies[1]).history.at(-1).text.startsWith('14'));
+});

@@ -44,9 +44,26 @@ async function requestWeatherChat({
   signal,
   onToken,
 }: StreamWeatherChatParams): Promise<StreamWeatherChatResult> {
-  const payloadHistory = history
-    .filter((m) => !m.error && m.text.trim().length > 0)
-    .map((m) => ({ role: m.role, text: m.text }));
+  const payload = {
+    message: message.trim().slice(0, 2000),
+    history: history
+      .filter(m => !m.error && m.text.trim())
+      .slice(-8)
+      .map(m => ({ role: m.role, text: m.text.trim().slice(0, 2000) })),
+    mode,
+    weatherContext: weatherContext.slice(0, 4000),
+  };
+
+  // JSON escaping and multibyte text can exceed the Worker's byte limit even
+  // with eight turns. Preserve the current question and newest turns first.
+  const encoder = new TextEncoder();
+  let body = JSON.stringify(payload);
+  while (encoder.encode(body).byteLength > 24_000) {
+    if (payload.history.length) payload.history.shift();
+    else if (payload.weatherContext.length) payload.weatherContext = payload.weatherContext.slice(0, -256);
+    else throw new Error('Please shorten your question.');
+    body = JSON.stringify(payload);
+  }
 
   const apiBase = ((import.meta as any).env?.VITE_WEATHER_API_URL ?? '').trim().replace(/\/+$/, '');
   const res = await fetch(apiBase ? `${apiBase}/api/weather-chat` : '/api/weather-chat', {
@@ -55,12 +72,7 @@ async function requestWeatherChat({
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify({
-      message,
-      history: payloadHistory,
-      mode,
-      weatherContext,
-    }),
+    body,
     signal,
   });
 
