@@ -115,7 +115,7 @@ async function readBody(req, deadline) {
   if (Number(req.headers.get('Content-Length')) > MAX_BODY_BYTES) throw new BodyLimitError();
   if (!req.body) return '';
   const reader = req.body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
   let bytes = 0;
   let text = '';
   let expired = false;
