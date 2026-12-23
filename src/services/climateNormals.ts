@@ -5,7 +5,7 @@ const ARCHIVE_BASE = 'https://archive-api.open-meteo.com/v1/archive';
 const NORMAL_START_DATE = '1991-01-01';
 const NORMAL_END_DATE = '2020-12-31';
 
-const CACHE_PREFIX = 'skymode_climate_normals_v1_';
+const CACHE_PREFIX = 'skymode_climate_normals_v2_';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours — historical climate normals are stable for the calendar day
 
 const memoryCache = new Map<string, ClimateNormalBaseline>();
@@ -35,7 +35,7 @@ export function readCachedClimateNormals(
       !parsed ||
       typeof parsed.fetchedAt !== 'number' ||
       typeof parsed.normalMeanC !== 'number' ||
-      typeof parsed.normalDailyPrecipMm !== 'number'
+      (parsed.normalDailyPrecipMm !== null && !Number.isFinite(parsed.normalDailyPrecipMm))
     ) {
       return null;
     }

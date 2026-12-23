@@ -159,12 +159,12 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
   // Persist recent conversation across tab switches in the current session
   useEffect(() => {
     try {
-      const toStore = messages.filter((m) => m.text.trim().length > 0).slice(-30);
+      const toStore = messages.filter((m) => m.id !== streamingMessageId && m.text.trim().length > 0).slice(-30);
       window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(toStore));
     } catch {
       // ignore storage quota errors
     }
-  }, [messages]);
+  }, [messages, streamingMessageId]);
 
   // Smooth auto-scroll on new messages or streamed tokens
   useEffect(() => {
@@ -202,10 +202,8 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
   }, []);
 
   const handleStopStreaming = useCallback(() => {
+    // Keep the pending turn excluded until the abort handler removes it.
     abortRef.current?.abort();
-    abortRef.current = null;
-    setStreaming(false);
-    setStreamingMessageId(null);
   }, []);
 
   const sendMessage = useCallback(
@@ -267,28 +265,20 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
           );
         }
       } catch (err: unknown) {
-        if (controller.signal.aborted) {
-          setMessages((prev) =>
-            prev.filter((m) => !(m.id === assistantId && m.text.trim().length === 0))
-          );
-          return;
-        }
+        setMessages((prev) => prev.filter((m) => m.id !== assistantId));
+        if (controller.signal.aborted) return;
         const msg =
           err instanceof Error && err.message
             ? err.message
             : 'Unable to reach the weather assistant right now.';
         setErrorMessage(msg);
         setLastFailedPrompt(trimmed);
-        // Remove the empty placeholder assistant bubble on failure
-        setMessages((prev) =>
-          prev.filter((m) => !(m.id === assistantId && m.text.trim().length === 0))
-        );
       } finally {
         if (abortRef.current === controller) {
           abortRef.current = null;
+          setStreaming(false);
+          setStreamingMessageId(null);
         }
-        setStreaming(false);
-        setStreamingMessageId(null);
       }
     },
     [messages, mode, streaming, weatherContext]

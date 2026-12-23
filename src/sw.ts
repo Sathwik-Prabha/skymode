@@ -43,9 +43,15 @@ registerRoute(
   })
 );
 
-// Runtime caching for Open-Meteo APIs (network-first with offline cache fallback)
+// Cache Storage persists full request URLs. Keep precise coordinate queries out
+// of Workbox, including its expiration index. Saved forecasts also have a local fallback.
 registerRoute(
-  /^https:\/\/(api|air-quality-api|geocoding-api)\.open-meteo\.com\/.*/i,
+  ({ url }) => url.protocol === 'https:' &&
+    /^(api|air-quality-api|geocoding-api)\.open-meteo\.com$/i.test(url.hostname) &&
+    ['latitude', 'longitude'].every(key => {
+      const coordinate = url.searchParams.get(key);
+      return coordinate === null || /^-?\d+(?:\.\d{1,2})?$/.test(coordinate);
+    }),
   new NetworkFirst({
     cacheName: 'open-meteo-api-cache',
     networkTimeoutSeconds: 6,
@@ -61,6 +67,14 @@ interface ExtendedNotificationOptions extends NotificationOptions {
   renotify?: boolean;
   timestamp?: number;
   actions?: Array<{ action: string; title: string }>;
+}
+
+const notificationIcon = new URL('pwa-192x192.png', self.registration.scope).href;
+
+function notificationTarget(cityId?: string | null): string {
+  const url = new URL(self.registration.scope);
+  if (cityId) url.searchParams.set('city', cityId);
+  return url.href;
 }
 
 function buildNotificationOptions(payload: Partial<AlertNotificationPayload>): {
@@ -80,8 +94,8 @@ function buildNotificationOptions(payload: Partial<AlertNotificationPayload>): {
 
   const options: ExtendedNotificationOptions = {
     body,
-    icon: payload.icon || '/pwa-192x192.png',
-    badge: payload.badge || '/pwa-192x192.png',
+    icon: notificationIcon,
+    badge: notificationIcon,
     tag: payload.tag || `skymode-alert-${payload.cityId ?? 'general'}`,
     renotify: true,
     requireInteraction: Boolean(payload.requireInteraction ?? isUrgent),
@@ -91,7 +105,7 @@ function buildNotificationOptions(payload: Partial<AlertNotificationPayload>): {
       cityId: payload.cityId ?? null,
       cityName: payload.cityName ?? null,
       alertId: payload.alertId ?? null,
-      url: payload.url || '/',
+      url: notificationTarget(payload.cityId),
       severity,
     },
     actions: [
@@ -106,7 +120,7 @@ function buildNotificationOptions(payload: Partial<AlertNotificationPayload>): {
 async function notifyOpenClients(message: unknown): Promise<void> {
   const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   for (const client of clientList) {
-    client.postMessage(message);
+    if (client.url.startsWith(self.registration.scope)) client.postMessage(message);
   }
 }
 
@@ -150,10 +164,8 @@ self.addEventListener('notificationclick', (event: NotificationEvent) => {
 
   const data = (event.notification.data ?? {}) as {
     cityId?: string | null;
-    url?: string;
   };
-  const targetUrl =
-    typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/';
+  const targetUrl = notificationTarget(data.cityId);
 
   event.waitUntil(
     (async () => {
@@ -163,7 +175,7 @@ self.addEventListener('notificationclick', (event: NotificationEvent) => {
       });
 
       for (const client of clientList) {
-        if ('focus' in client) {
+        if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
           await client.focus();
           if (data.cityId) {
             client.postMessage({

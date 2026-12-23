@@ -1682,11 +1682,6 @@ html[data-contrast-mode="dark-text"] :is(.liquid-glass-sub,.liquid-glass-search,
  background:linear-gradient(135deg,rgba(255,255,255,.50),rgba(255,255,255,.24))!important;
  -webkit-backdrop-filter:blur(22px) saturate(155%)!important;backdrop-filter:blur(22px) saturate(155%)!important;
  border:1px solid rgba(255,255,255,.66)!important;color:#10243e!important}
-html[data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is([role="group"],.liquid-glass-sub){
- background:linear-gradient(135deg,rgba(255,255,255,.15),rgba(255,255,255,.04))!important;border:1px solid rgba(255,255,255,.28)!important}
-html[data-contrast-mode="dark-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is([role="group"],.liquid-glass-sub){
- background:linear-gradient(135deg,rgba(255,255,255,.52),rgba(255,255,255,.26))!important;border:1px solid rgba(255,255,255,.68)!important}
-.sky-modal-scrim{background:rgba(0,0,0,.16)!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 /* Specificity lock: clear glass beats older scene-tinted rules */
 html[data-sky-scene][data-contrast-mode="light-text"] :is(.liquid-glass,.liquid-glass-focal,.liquid-glass-hero,.lg-panel-glass,.lg-nav-pill,.lg-controls-pill,.liquid-glass-bar,.sky3d-glass){
  background:linear-gradient(135deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.05) 45%,rgba(255,255,255,.02) 100%),linear-gradient(135deg,rgba(0,0,0,.10),rgba(0,0,0,.04))!important}
@@ -1700,12 +1695,6 @@ html[data-sky-scene][data-contrast-mode="light-text"] .liquid-glass-sub{backgrou
 .sky-odo-cell{display:block;height:1em;line-height:1;text-align:center}
 @media (prefers-reduced-motion:reduce){.sky-odo-strip{transition:none!important}}
 .reduce-motion .sky-odo-strip{transition:none!important}
-/* Specificity lock: frosted overlays beat clear main-card glass */
-html[data-sky-scene][data-contrast-mode="light-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer){
- background:linear-gradient(135deg,rgba(255,255,255,.18) 0%,rgba(255,255,255,.08) 45%,rgba(255,255,255,.04) 100%),linear-gradient(145deg,rgba(20,20,25,.35),rgba(20,20,25,.35))!important}
-html[data-sky-scene][data-contrast-mode="dark-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer){
- background:linear-gradient(135deg,rgba(255,255,255,.18),rgba(255,255,255,.18)),linear-gradient(145deg,rgba(255,255,255,.42),rgba(255,255,255,.30))!important}
-
 /* Stacking scale: backdrop 0 < content 10 < search 30 < sticky/header 40 < toast 190 < modal/drawer/scrim 200 */
 .sky-modal-layer{z-index:200!important}
 .sky-search-layer{z-index:30}

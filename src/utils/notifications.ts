@@ -6,6 +6,10 @@ import type {
   WeatherAlert,
 } from '../types/weather';
 
+// Server-generated pushes are rebased to the installed scope by the service worker.
+const appBase = import.meta.env?.BASE_URL ?? '/';
+const notificationIcon = appBase + 'pwa-192x192.png';
+
 export const SEVERITY_LEVEL_RANK: Record<AlertSeverity, number> = {
   minor: 1,
   moderate: 2,
@@ -169,9 +173,9 @@ export function formatAlertNotificationPayload(
     title,
     body,
     tag: `skymode-alert-${location.id}-${alert.hazardKey ?? alert.id}`.slice(0, 96),
-    icon: '/pwa-192x192.png',
-    badge: '/pwa-192x192.png',
-    url: `/?city=${encodeURIComponent(location.id)}`,
+    icon: notificationIcon,
+    badge: notificationIcon,
+    url: `${appBase}?city=${encodeURIComponent(location.id)}`,
     requireInteraction: alert.severity === 'extreme' || alert.severity === 'severe',
     timestamp: nowMs,
     source: alert.source,
@@ -193,9 +197,9 @@ export function buildTestNotificationPayload(
     title: `SKYMODE Alerts Active · ${location.name}`,
     body: `Weather alert notifications are enabled for ${location.name}. Click to open the live forecast.`,
     tag: `skymode-test-${location.id}`,
-    icon: '/pwa-192x192.png',
-    badge: '/pwa-192x192.png',
-    url: `/?city=${encodeURIComponent(location.id)}`,
+    icon: notificationIcon,
+    badge: notificationIcon,
+    url: `${appBase}?city=${encodeURIComponent(location.id)}`,
     requireInteraction: false,
     timestamp: nowMs,
     source: 'test',

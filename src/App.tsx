@@ -13,6 +13,7 @@ import {
 } from './services/openMeteo';
 import { clearAlertCache } from './services/alerts';
 import { clearRadarCache } from './services/radar';
+import { isLocation, isLocationList, isPreferences } from './utils/storage';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useWeather } from './hooks/useWeather';
 import { useAlertNotifications } from './hooks/useAlertNotifications';
@@ -141,9 +142,9 @@ function persistableLocation(loc: GeoLocation): GeoLocation {
 }
 
 export default function App() {
-  const [rawPrefs, setRawPrefs] = useLocalStorage<UserPreferences>(
+  const [rawPrefs, setRawPrefs] = useLocalStorage<Partial<UserPreferences>>(
     'skymode_preferences',
-    getDefaultPrefs()
+    getDefaultPrefs(), isPreferences
   );
 
   // Safely merge with defaults so returning users upgrading from older localStorage schemas never see undefined fields
@@ -172,15 +173,15 @@ export default function App() {
 
   const [favorites, setFavorites] = useLocalStorage<GeoLocation[]>(
     'skymode_favorites',
-    DEFAULT_CITIES
+    DEFAULT_CITIES, isLocationList
   );
   const [recentLocations, setRecentLocations] = useLocalStorage<GeoLocation[]>(
     'skymode_recent',
-    []
+    [], isLocationList
   );
   const [selectedLocation, setSelectedLocation] = useLocalStorage<GeoLocation>(
     'skymode_active_city',
-    DEFAULT_CITIES[0]
+    DEFAULT_CITIES[0], isLocation
   );
 
   // Refresh restores last selected city (sanitized), not New York default.
@@ -191,6 +192,11 @@ export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>(
     () => prefs.defaultView || 'forecast'
   );
+  React.useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [activeView]);
+
+  const locationSelectionEpochRef = useRef(0);
   const [geolocating, setGeolocating] = useState<boolean>(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
@@ -223,6 +229,8 @@ export default function App() {
         recentLocations.find((r) => r.id === cityId) ??
         DEFAULT_CITIES.find((c) => c.id === cityId);
       if (target) {
+        locationSelectionEpochRef.current++;
+        setGeolocating(false);
         setActiveLocation(target);
         setSelectedLocation(persistableLocation(target));
         setActiveView('forecast');
@@ -286,6 +294,8 @@ export default function App() {
 
   const handleSelectLocation = useCallback(
     (loc: GeoLocation) => {
+      locationSelectionEpochRef.current++;
+      setGeolocating(false);
       setNotice(null);
       setActiveLocation(loc);
       setSelectedLocation(persistableLocation(loc));
@@ -306,17 +316,20 @@ export default function App() {
       );
       return;
     }
+    const epoch = ++locationSelectionEpochRef.current;
     setGeolocating(true);
     setNotice(null);
 
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
+        if (epoch !== locationSelectionEpochRef.current) return;
         try {
           const loc = await resolveGeolocationLabel(
             pos.coords.latitude,
             pos.coords.longitude,
             pos.coords.accuracy
           );
+          if (epoch !== locationSelectionEpochRef.current) return;
           setActiveLocation(loc);
           setSelectedLocation(persistableLocation(loc));
           if (pos.coords.accuracy > 5000) {
@@ -327,10 +340,11 @@ export default function App() {
           }
           setActiveView('forecast');
         } finally {
-          setGeolocating(false);
+          if (epoch === locationSelectionEpochRef.current) setGeolocating(false);
         }
       },
       (geoErr) => {
+        if (epoch !== locationSelectionEpochRef.current) return;
         setGeolocating(false);
         if (geoErr.code === geoErr.PERMISSION_DENIED) {
           setNotice(
@@ -358,7 +372,7 @@ export default function App() {
       if (prev.some((f) => f.id === target.id)) {
         return prev.filter((f) => f.id !== target.id);
       }
-      const cleanLoc: GeoLocation = { ...target, isCurrentLocation: false };
+      const cleanLoc = persistableLocation(target);
       return [cleanLoc, ...prev];
     });
   }, [activeLocation, bundle, setFavorites]);
@@ -367,7 +381,7 @@ export default function App() {
     (loc: GeoLocation) => {
       setFavorites((prev) => {
         if (prev.some((f) => f.id === loc.id)) return prev;
-        return [{ ...loc, isCurrentLocation: false }, ...prev];
+        return [persistableLocation(loc), ...prev];
       });
     },
     [setFavorites]
@@ -382,7 +396,7 @@ export default function App() {
 
   const handleReorderFavorites = useCallback(
     (next: GeoLocation[]) => {
-      setFavorites(next);
+      setFavorites(next.map(persistableLocation));
     },
     [setFavorites]
   );

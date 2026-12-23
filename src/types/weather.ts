@@ -329,13 +329,13 @@ export interface ClimateNormalBaseline {
   sampleCount: number;
   yearsCovered: number;
   normalMeanC: number;
-  normalHighC: number;
-  normalLowC: number;
+  normalHighC: number | null;
+  normalLowC: number | null;
   tempP10C: number;
   tempP90C: number;
-  normalDailyPrecipMm: number;
-  normal7DayPrecipMm: number;
-  wetDayFrequencyPct: number;
+  normalDailyPrecipMm: number | null;
+  normal7DayPrecipMm: number | null;
+  wetDayFrequencyPct: number | null;
   fetchedAt: number;
 }
 
@@ -364,18 +364,19 @@ export interface ClimateAnomalyReport {
   tempTier: TemperatureAnomalyTier;
   tempTierLabel: string;
   tempGaugePct: number;
-  todayPrecipMm: number;
-  todayPrecipDeltaMm: number;
+  todayPrecipMm: number | null;
+  todayPrecipDeltaMm: number | null;
   todayPrecipPctDiff: number | null;
-  todayPrecipTier: PrecipAnomalyTier;
-  todayPrecipTierLabel: string;
-  todayPrecipGaugePct: number;
-  sevenDayPrecipMm: number;
-  sevenDayPrecipDeltaMm: number;
+  todayPrecipTier: PrecipAnomalyTier | null;
+  todayPrecipTierLabel: string | null;
+  todayPrecipGaugePct: number | null;
+  precipDays: number;
+  sevenDayPrecipMm: number | null;
+  sevenDayPrecipDeltaMm: number | null;
   sevenDayPrecipPctDiff: number | null;
-  sevenDayPrecipTier: PrecipAnomalyTier;
-  sevenDayPrecipTierLabel: string;
-  sevenDayPrecipGaugePct: number;
+  sevenDayPrecipTier: PrecipAnomalyTier | null;
+  sevenDayPrecipTierLabel: string | null;
+  sevenDayPrecipGaugePct: number | null;
   summary: string;
 }
 

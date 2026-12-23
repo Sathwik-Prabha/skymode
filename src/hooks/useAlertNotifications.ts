@@ -7,6 +7,7 @@ import type {
   GeoLocation,
   PushDeliveryMode,
 } from '../types/weather';
+import { isAlertHistory, isAlertSettings, isRegistry } from '../utils/storage';
 import { useLocalStorage } from './useLocalStorage';
 import { fetchWeatherAndAqi } from '../services/openMeteo';
 import { fetchWeatherAlerts } from '../services/alerts';
@@ -65,20 +66,20 @@ export interface UseAlertNotificationsResult {
 export function useAlertNotifications(
   favorites: GeoLocation[],
   activeLocation: GeoLocation,
-  activeAlertStatus: AlertFeedStatus | null,
+  activeAlertStatus: (AlertFeedStatus & { locationId: string }) | null,
   onSelectCityById: (cityId: string) => void
 ): UseAlertNotificationsResult {
   const [rawSettings, setRawSettings] = useLocalStorage<AlertNotificationSettings>(
     'skymode_alert_notifications',
-    DEFAULT_NOTIFICATION_SETTINGS
+    DEFAULT_NOTIFICATION_SETTINGS, isAlertSettings
   );
   const [deliveredRegistry, setDeliveredRegistry] = useLocalStorage<Record<string, number>>(
     'skymode_delivered_alerts',
-    {}
+    {}, isRegistry
   );
   const [history, setHistory] = useLocalStorage<DeliveredAlertRecord[]>(
     'skymode_alert_history',
-    []
+    [], isAlertHistory
   );
 
   const settings = useMemo<AlertNotificationSettings>(
@@ -301,7 +302,7 @@ export function useAlertNotifications(
 
   // Immediately dispatch notifications when the active saved city receives new alerts
   useEffect(() => {
-    if (!settings.enabled || permission !== 'granted' || !activeAlertStatus) return;
+    if (!settings.enabled || permission !== 'granted' || activeAlertStatus?.locationId !== activeLocation.id) return;
     const isSavedCity = favorites.some((f) => f.id === activeLocation.id);
     if (!isSavedCity) return;
 

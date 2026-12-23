@@ -365,7 +365,7 @@ export const WeatherHero: React.FC<WeatherHeroProps> = ({
           {/* Location Header + Inline Save Chip */}
         <div className="relative z-10 min-w-0">
           <div className="flex items-center flex-wrap gap-2.5 sm:gap-3">
-            <h1 className="font-display text-2xl sm:text-4xl lg:text-[clamp(2.2rem,3vw,3.3rem)] font-bold tracking-tight sky-hero-ink break-words leading-tight">
+            <h1 className="min-w-0 max-w-full [overflow-wrap:anywhere] font-display max-[380px]:text-[clamp(1.125rem,6vw,1.5rem)] text-2xl sm:text-4xl lg:text-[clamp(2.2rem,3vw,3.3rem)] font-bold tracking-tight sky-hero-ink break-words leading-tight">
               {bundle.location.name}
             </h1>
 
@@ -398,7 +398,7 @@ export const WeatherHero: React.FC<WeatherHeroProps> = ({
           <p className="mt-1.5 text-xs sm:text-sm sky-hero-muted flex items-center flex-wrap gap-x-2 gap-y-0.5">
             {subtitle ? (
               <>
-                <span className="font-medium sky-hero-ink">{subtitle}</span>
+                <span className="min-w-0 max-w-full [overflow-wrap:anywhere] font-medium sky-hero-ink">{subtitle}</span>
                 <span aria-hidden="true" className="opacity-55">·</span>
               </>
             ) : isCountryLevel ? (

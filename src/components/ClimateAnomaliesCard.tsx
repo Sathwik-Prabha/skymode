@@ -95,7 +95,14 @@ const DivergingAnomalyBar: React.FC<DivergingAnomalyBarProps> = ({
   );
 };
 
-export const ClimateAnomaliesCard: React.FC<ClimateAnomaliesCardProps> = ({
+export const ClimateAnomaliesCard: React.FC<ClimateAnomaliesCardProps> = (props) => {
+  // Remount before paint so a failed request cannot leave a different city's normals visible.
+  const { location, daily, current } = props.bundle;
+  const key = [location.id, location.latitude, location.longitude, daily[0]?.date ?? current.time.slice(0, 10)].join(':');
+  return <ClimateAnomaliesContent key={key} {...props} />;
+};
+
+const ClimateAnomaliesContent: React.FC<ClimateAnomaliesCardProps> = ({
   bundle,
   tempUnit,
   distanceUnit,
@@ -165,11 +172,9 @@ export const ClimateAnomaliesCard: React.FC<ClimateAnomaliesCardProps> = ({
 
   const precipObserved =
     report && (precipWindow === 'today' ? report.todayPrecipMm : report.sevenDayPrecipMm);
-  const precipNormal =
-    report &&
-    (precipWindow === 'today'
-      ? report.baseline.normalDailyPrecipMm
-      : report.baseline.normalDailyPrecipMm * Math.max(1, Math.min(7, bundle.daily.length || 7)));
+  const precipNormal = report && report.baseline.normalDailyPrecipMm !== null
+    ? report.baseline.normalDailyPrecipMm * (precipWindow === 'today' ? 1 : report.precipDays)
+    : null;
   const precipDelta =
     report &&
     (precipWindow === 'today' ? report.todayPrecipDeltaMm : report.sevenDayPrecipDeltaMm);
@@ -281,7 +286,7 @@ export const ClimateAnomaliesCard: React.FC<ClimateAnomaliesCardProps> = ({
       )}
 
       {/* Populated Comparison Grid */}
-      {report && precipObserved !== null && precipNormal !== null && precipDelta !== null && precipTier && precipTierLabel && precipGaugePct !== null && (
+      {report && (
         <>
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
             {/* Left: Temperature Anomaly */}
@@ -353,64 +358,70 @@ export const ClimateAnomaliesCard: React.FC<ClimateAnomaliesCardProps> = ({
 
             {/* Right: Precipitation Anomaly */}
             <div className="md:col-span-6 border-t md:border-t-0 md:border-l border-slate-100 dark:border-white/[0.06] pt-4 md:pt-0 md:pl-5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-medium text-slate-500 dark:text-slate-400">
-                  <CloudRain
-                    className="w-3.5 h-3.5 text-sky-500 dark:text-[#5CE1E6]"
-                    aria-hidden="true"
+              {precipObserved !== null && precipNormal !== null && precipDelta !== null && precipTier && precipTierLabel && precipGaugePct !== null ? (
+                <>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-slate-500 dark:text-slate-400">
+                      <CloudRain
+                        className="w-3.5 h-3.5 text-sky-500 dark:text-[#5CE1E6]"
+                        aria-hidden="true"
+                      />
+                      Precipitation ({precipWindow === 'today' ? 'Today' : report.precipDays + ' of 7 days'})
+                    </span>
+                    <span className={`font-semibold ${PRECIP_TIER_TONE[precipTier]}`}>
+                      {precipTierLabel}
+                    </span>
+                  </div>
+
+                  <div className="mt-2 flex items-baseline gap-2.5 flex-wrap">
+                    <span
+                      data-testid="climate-precip-anomaly"
+                      className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-[#F5F3EF] tabular-nums"
+                    >
+                      {formatSignedPrecipDelta(precipDelta, distanceUnit)}
+                    </span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+                      {precipPctDiff !== null
+                        ? `${precipPctDiff > 0 ? '+' : ''}${precipPctDiff}% vs normal`
+                        : `${formatPrecipAmount(precipObserved, distanceUnit)} expected`}
+                    </span>
+                  </div>
+
+                  <DivergingAnomalyBar
+                    pct={precipGaugePct}
+                    positiveFillClass="bg-gradient-to-r from-cyan-400 to-sky-500"
+                    negativeFillClass="bg-gradient-to-r from-orange-400 to-amber-400"
+                    leftLabel="Drier"
+                    centerLabel={`Norm ${formatPrecipAmount(precipNormal, distanceUnit)}`}
+                    rightLabel="Wetter"
                   />
-                  Precipitation ({precipWindow === 'today' ? 'Today' : '7-day'})
-                </span>
-                <span className={`font-semibold ${PRECIP_TIER_TONE[precipTier]}`}>
-                  {precipTierLabel}
-                </span>
-              </div>
 
-              <div className="mt-2 flex items-baseline gap-2.5 flex-wrap">
-                <span
-                  data-testid="climate-precip-anomaly"
-                  className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-[#F5F3EF] tabular-nums"
-                >
-                  {formatSignedPrecipDelta(precipDelta, distanceUnit)}
-                </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
-                  {precipPctDiff !== null
-                    ? `${precipPctDiff > 0 ? '+' : ''}${precipPctDiff}% vs normal`
-                    : `${formatPrecipAmount(precipObserved, distanceUnit)} expected`}
-                </span>
-              </div>
-
-              <DivergingAnomalyBar
-                pct={precipGaugePct}
-                positiveFillClass="bg-gradient-to-r from-cyan-400 to-sky-500"
-                negativeFillClass="bg-gradient-to-r from-orange-400 to-amber-400"
-                leftLabel="Drier"
-                centerLabel={`Norm ${formatPrecipAmount(precipNormal, distanceUnit)}`}
-                rightLabel="Wetter"
-              />
-
-              <dl className="mt-3.5 grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 dark:border-white/[0.06] text-xs">
-                <div>
-                  <dt className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {precipWindow === 'today' ? 'Today' : '7-day total'}
-                  </dt>
-                  <dd className="mt-0.5 font-mono-num font-semibold text-slate-900 dark:text-[#F5F3EF]">
-                    {formatPrecipAmount(precipObserved, distanceUnit)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] text-slate-500 dark:text-slate-400">30-yr norm</dt>
-                  <dd className="mt-0.5 font-mono-num font-semibold text-slate-900 dark:text-[#F5F3EF]">
-                    {formatPrecipAmount(precipNormal, distanceUnit)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] text-slate-500 dark:text-slate-400">Wet-day odds</dt>
-                  <dd className="mt-0.5 font-mono-num font-semibold text-slate-900 dark:text-[#F5F3EF]">
-                    {report.baseline.wetDayFrequencyPct}%
-                  </dd>
-                </div>
-              </dl>
+                  <dl className="mt-3.5 grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 dark:border-white/[0.06] text-xs">
+                    <div>
+                      <dt className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {precipWindow === 'today' ? 'Today' : report.precipDays + '-day total'}
+                      </dt>
+                      <dd className="mt-0.5 font-mono-num font-semibold text-slate-900 dark:text-[#F5F3EF]">
+                        {formatPrecipAmount(precipObserved, distanceUnit)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-slate-500 dark:text-slate-400">30-yr norm</dt>
+                      <dd className="mt-0.5 font-mono-num font-semibold text-slate-900 dark:text-[#F5F3EF]">
+                        {formatPrecipAmount(precipNormal, distanceUnit)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-slate-500 dark:text-slate-400">Wet-day odds</dt>
+                      <dd className="mt-0.5 font-mono-num font-semibold text-slate-900 dark:text-[#F5F3EF]">
+                        {report.baseline.wetDayFrequencyPct}%
+                      </dd>
+                    </div>
+                  </dl>
+                </>
+              ) : (
+                <p className="text-sm">Insufficient precipitation data for this comparison.</p>
+              )}
             </div>
           </div>
 

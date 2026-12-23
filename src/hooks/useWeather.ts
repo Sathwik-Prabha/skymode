@@ -6,9 +6,11 @@ import { fetchWeatherAlerts } from '../services/alerts';
 const AUTO_REFRESH_MS = 10 * 60 * 1000; // 10 minutes
 const ALERT_POLL_MS = 5 * 60 * 1000; // 5 minutes
 
+type LocatedAlerts = AlertFeedStatus & { locationId: string };
+
 export interface UseWeatherResult {
   bundle: WeatherBundle | null;
-  alertStatus: AlertFeedStatus | null;
+  alertStatus: LocatedAlerts | null;
   alertsLoading: boolean;
   loading: boolean;
   refreshing: boolean;
@@ -20,7 +22,7 @@ export interface UseWeatherResult {
 
 export function useWeather(location: GeoLocation): UseWeatherResult {
   const [bundle, setBundle] = useState<WeatherBundle | null>(null);
-  const [alertStatus, setAlertStatus] = useState<AlertFeedStatus | null>(null);
+  const [alertStatus, setAlertStatus] = useState<LocatedAlerts | null>(null);
   const [alertsLoading, setAlertsLoading] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -30,7 +32,8 @@ export function useWeather(location: GeoLocation): UseWeatherResult {
   const fetchControllerRef = useRef<AbortController | null>(null);
   const alertsControllerRef = useRef<AbortController | null>(null);
   const bundleRef = useRef<WeatherBundle | null>(null);
-  bundleRef.current = bundle;
+  const activeBundle = bundle?.location.id === location.id ? bundle : null;
+  bundleRef.current = activeBundle;
 
   const loadAlerts = useCallback(
     async (loc: GeoLocation, currentBundle: WeatherBundle, forceRefresh = false) => {
@@ -44,11 +47,11 @@ export function useWeather(location: GeoLocation): UseWeatherResult {
           signal: controller.signal,
         });
         if (!controller.signal.aborted) {
-          setAlertStatus(status);
+          setAlertStatus({ ...status, locationId: loc.id });
           setAlertsLoading(false);
         }
       } catch (err) {
-        if ((err as Error)?.name !== 'AbortError') {
+        if (!controller.signal.aborted && (err as Error)?.name !== 'AbortError') {
           setAlertsLoading(false);
         }
       }
@@ -63,6 +66,7 @@ export function useWeather(location: GeoLocation): UseWeatherResult {
       const controller = new AbortController();
       fetchControllerRef.current = controller;
 
+      setAlertsLoading(false);
       if (forceRefresh) {
         setRefreshing(true);
       } else {
@@ -84,7 +88,7 @@ export function useWeather(location: GeoLocation): UseWeatherResult {
           void loadAlerts(loc, result, forceRefresh);
         }
       } catch (err) {
-        if ((err as Error)?.name === 'AbortError') return;
+        if (controller.signal.aborted || (err as Error)?.name === 'AbortError') return;
         // Graceful offline fallback: serve cached forecast if present instead of wiping the dashboard
         const cached = readCachedWeather(loc);
         if (cached) {
@@ -155,8 +159,8 @@ export function useWeather(location: GeoLocation): UseWeatherResult {
   );
 
   return {
-    bundle,
-    alertStatus,
+    bundle: activeBundle,
+    alertStatus: alertStatus?.locationId === location.id ? alertStatus : null,
     alertsLoading,
     loading,
     refreshing,

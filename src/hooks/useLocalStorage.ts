@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
+import { parseStoredValue, type Validator } from '../utils/storage';
 
-export function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((prev: T) => T)) => void] {
+export function useLocalStorage<T>(key: string, initialValue: T, validate?: Validator<T>): [T, (value: T | ((prev: T) => T)) => void] {
   const [storedValue, setStoredValue] = useState<T>(() => {
     try {
       const item = window.localStorage.getItem(key);
-      return item ? (JSON.parse(item) as T) : initialValue;
+      return parseStoredValue(item, initialValue, validate);
     } catch {
       return initialValue;
     }
@@ -27,17 +28,13 @@ export function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T 
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key === key && e.newValue) {
-        try {
-          setStoredValue(JSON.parse(e.newValue) as T);
-        } catch {
-          // ignore
-        }
+      if (e.key === key || e.key === null) {
+        setStoredValue(parseStoredValue(e.newValue, initialValue, validate));
       }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [key]);
+  }, [key, initialValue, validate]);
 
   return [storedValue, setValue];
 }

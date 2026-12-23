@@ -148,12 +148,12 @@ export function computeClimateNormalsFromArchive(
 
   const sortedMeans = [...meanTemps].sort((a, b) => a - b);
   const normalMeanC = mean(meanTemps);
-  const normalHighC = maxTemps.length > 0 ? mean(maxTemps) : normalMeanC + 4;
-  const normalLowC = minTemps.length > 0 ? mean(minTemps) : normalMeanC - 4;
-  const normalDailyPrecipMm = dailyPrecips.length > 0 ? mean(dailyPrecips) : 0;
-  const normal7DayPrecipMm = normalDailyPrecipMm * 7;
+  const normalHighC = maxTemps.length > 0 ? mean(maxTemps) : null;
+  const normalLowC = minTemps.length > 0 ? mean(minTemps) : null;
+  const normalDailyPrecipMm = dailyPrecips.length > 0 ? mean(dailyPrecips) : null;
+  const normal7DayPrecipMm = normalDailyPrecipMm === null ? null : normalDailyPrecipMm * 7;
   const wetDayFrequencyPct =
-    dailyPrecips.length > 0 ? Math.round((wetDays / dailyPrecips.length) * 100) : 0;
+    dailyPrecips.length > 0 ? Math.round((wetDays / dailyPrecips.length) * 100) : null;
 
   const sortedYears = Array.from(years).sort();
   const baselinePeriod =
@@ -270,24 +270,17 @@ export function buildClimateAnomalyReport(
   // Center at 50%; ±10°C maps to full bar span (4%..96%)
   const tempGaugePct = Math.max(4, Math.min(96, 50 + (tempAnomalyC / 10) * 46));
 
-  const todayPrecipMm = Math.max(
-    0,
-    today?.precipitationSumMm ?? bundle.current.precipitationMm ?? 0
-  );
-  const sevenDaySlice = bundle.daily.slice(0, 7);
-  const sevenDayPrecipMm =
-    sevenDaySlice.length > 0
-      ? sevenDaySlice.reduce((acc, d) => acc + Math.max(0, d.precipitationSumMm ?? 0), 0)
-      : todayPrecipMm;
-
-  // Scale normal7Day proportionally if fewer than 7 daily points exist
-  const scaled7DayNormalMm =
-    sevenDaySlice.length > 0
-      ? baseline.normalDailyPrecipMm * sevenDaySlice.length
-      : baseline.normal7DayPrecipMm;
-
-  const todayPrecip = classifyPrecipAnomaly(todayPrecipMm, baseline.normalDailyPrecipMm);
-  const sevenDayPrecip = classifyPrecipAnomaly(sevenDayPrecipMm, scaled7DayNormalMm);
+  const validRain = (mm: number | null | undefined): mm is number =>
+    typeof mm === 'number' && Number.isFinite(mm) && mm >= 0;
+  const todayPrecipMm = validRain(today?.precipitationSumMm) ? today.precipitationSumMm : null;
+  const totals = bundle.daily.slice(0, 7).map(day => day.precipitationSumMm).filter(validRain);
+  const precipDays = totals.length;
+  const sevenDayPrecipMm = precipDays ? totals.reduce((sum, mm) => sum + mm, 0) : null;
+  const normal = baseline.normalDailyPrecipMm;
+  const todayPrecip = todayPrecipMm !== null && normal !== null
+    ? classifyPrecipAnomaly(todayPrecipMm, normal) : null;
+  const sevenDayPrecip = sevenDayPrecipMm !== null && normal !== null
+    ? classifyPrecipAnomaly(sevenDayPrecipMm, normal * precipDays) : null;
 
   const summaryParts: string[] = [];
   if (tempClass.tier === 'near-normal') {
@@ -298,7 +291,9 @@ export function buildClimateAnomalyReport(
     );
   }
 
-  if (sevenDayPrecip.tier === 'much-wetter' || sevenDayPrecip.tier === 'wetter') {
+  if (!sevenDayPrecip || precipDays < 7) {
+    summaryParts.push('with insufficient data for a full 7-day precipitation comparison');
+  } else if (sevenDayPrecip.tier === 'much-wetter' || sevenDayPrecip.tier === 'wetter') {
     summaryParts.push('with a wetter-than-normal 7-day precipitation outlook');
   } else if (sevenDayPrecip.tier === 'much-drier' || sevenDayPrecip.tier === 'drier') {
     summaryParts.push('with a drier-than-normal 7-day precipitation trend');
@@ -318,17 +313,18 @@ export function buildClimateAnomalyReport(
     tempTierLabel: tempClass.label,
     tempGaugePct,
     todayPrecipMm,
-    todayPrecipDeltaMm: todayPrecip.deltaMm,
-    todayPrecipPctDiff: todayPrecip.pctDiff,
-    todayPrecipTier: todayPrecip.tier,
-    todayPrecipTierLabel: todayPrecip.label,
-    todayPrecipGaugePct: todayPrecip.gaugePct,
+    todayPrecipDeltaMm: todayPrecip?.deltaMm ?? null,
+    todayPrecipPctDiff: todayPrecip?.pctDiff ?? null,
+    todayPrecipTier: todayPrecip?.tier ?? null,
+    todayPrecipTierLabel: todayPrecip?.label ?? null,
+    todayPrecipGaugePct: todayPrecip?.gaugePct ?? null,
+    precipDays,
     sevenDayPrecipMm,
-    sevenDayPrecipDeltaMm: sevenDayPrecip.deltaMm,
-    sevenDayPrecipPctDiff: sevenDayPrecip.pctDiff,
-    sevenDayPrecipTier: sevenDayPrecip.tier,
-    sevenDayPrecipTierLabel: sevenDayPrecip.label,
-    sevenDayPrecipGaugePct: sevenDayPrecip.gaugePct,
+    sevenDayPrecipDeltaMm: sevenDayPrecip?.deltaMm ?? null,
+    sevenDayPrecipPctDiff: sevenDayPrecip?.pctDiff ?? null,
+    sevenDayPrecipTier: sevenDayPrecip?.tier ?? null,
+    sevenDayPrecipTierLabel: sevenDayPrecip?.label ?? null,
+    sevenDayPrecipGaugePct: sevenDayPrecip?.gaugePct ?? null,
     summary: `${summaryParts.join(', ')}.`,
   };
 }

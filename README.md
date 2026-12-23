@@ -32,10 +32,10 @@ npm run build
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. For development only. No secrets or paid services are required for the intended zero-cost configuration, subject to third-party free API terms and limits. Weather Assistant needs VITE_WEATHER_API_URL pointing to a deployed worker/server with a Gemini key in server secrets. Do not expose the development server publicly.
+Open http://localhost:3000. For development only. No secrets or paid services are required for the intended zero-cost configuration, subject to third-party free API terms and limits. Weather Assistant needs VITE_WEATHER_API_URL pointing to a deployed worker/server with a Gemini key in server secrets. Do not expose the development server publicly.
 
 ## Data and privacy
 Forecasts, air quality, historical weather and geocoding use Open-Meteo (https://open-meteo.com/) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Data is transformed and displayed by the application. The hosted free API is limited to non-commercial use; check current terms and self-host for commercial deployment. Saved cities and preferences stay in local browser storage. The Weather Assistant sends the current weather context and your question to the configured server endpoint; do not enter personal or sensitive information. Forecasts and advisories are informational; follow official weather and emergency guidance.
 
 ## Release status
-v2 major update. Original source and artwork are licensed under MIT; see LICENSE and THIRD_PARTY_NOTICES.md. Verify the deployed endpoint, privacy notice, accessibility, performance, and third-party terms before production or commercial use.
+v2 major update. Verify the deployed endpoint, privacy notice, accessibility, performance, and third-party terms before production or commercial use.

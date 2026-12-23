@@ -133,7 +133,9 @@ test('computeClimateNormalsFromArchive computes 1991–2020 seasonal normals and
   assert.equal(baseline.sampleCount, 20);
   assert.equal(baseline.yearsCovered, 4);
   // 2 of 5 days per year are even (18, 24) with 6mm -> avg 2.4mm/day, 40% wet days
+  assert.ok(baseline.normalDailyPrecipMm !== null);
   assert.ok(Math.abs(baseline.normalDailyPrecipMm - 2.4) < 0.01);
+  assert.ok(baseline.normal7DayPrecipMm !== null);
   assert.ok(Math.abs(baseline.normal7DayPrecipMm - 16.8) < 0.05);
   assert.equal(baseline.wetDayFrequencyPct, 40);
   assert.ok(baseline.normalMeanC > 8.5 && baseline.normalMeanC < 10.5);
@@ -172,6 +174,7 @@ test('buildClimateAnomalyReport classifies warm/cold temperature and dry/wet pre
   assert.equal(warmDry.sevenDayPrecipDeltaMm, -18);
   assert.equal(warmDry.sevenDayPrecipPctDiff, -86);
   assert.equal(warmDry.sevenDayPrecipTier, 'much-drier');
+  assert.ok(warmDry.sevenDayPrecipGaugePct !== null);
   assert.ok(warmDry.sevenDayPrecipGaugePct < 25);
 
   // Cold + wet scenario (mean = 4°C vs 9°C norm = -5°C; 7-day precip = 45mm vs 21mm norm)
@@ -183,6 +186,7 @@ test('buildClimateAnomalyReport classifies warm/cold temperature and dry/wet pre
   assert.equal(coldWet.tempTier, 'much-colder');
   assert.ok(coldWet.tempGaugePct < 30);
   assert.equal(coldWet.sevenDayPrecipTier, 'much-wetter');
+  assert.ok(coldWet.sevenDayPrecipGaugePct !== null);
   assert.ok(coldWet.sevenDayPrecipGaugePct > 75);
 });
 
@@ -196,4 +200,43 @@ test('signed delta formatters scale Celsius/Fahrenheit and mm/inches without off
   assert.equal(formatPrecipAmount(25.4, 'mi'), '1.00 in');
   assert.equal(formatSignedPrecipDelta(-12.7, 'km'), '-12.7 mm');
   assert.equal(formatSignedPrecipDelta(-12.7, 'mi'), '-0.50 in');
+});
+
+test('missing archive fields remain unavailable without inventing highs, lows or dry days', () => {
+  const { daily } = makeArchivePayload([2020], 11, [18, 19, 20, 21, 22], 10, 2);
+  const baseline = computeClimateNormalsFromArchive({
+    daily: { time: daily.time, temperature_2m_mean: daily.temperature_2m_mean },
+  }, '2026-11-21');
+  assert.equal(baseline.normalMeanC, 10);
+  assert.equal(baseline.normalHighC, null);
+  assert.equal(baseline.normalLowC, null);
+  assert.equal(baseline.normalDailyPrecipMm, null);
+  assert.equal(baseline.normal7DayPrecipMm, null);
+  assert.equal(baseline.wetDayFrequencyPct, null);
+  const report = buildClimateAnomalyReport(makeSampleBundle(), baseline);
+  assert.equal(report.sevenDayPrecipDeltaMm, null);
+  assert.equal(report.todayPrecipTier, null);
+  assert.throws(() => computeClimateNormalsFromArchive({ daily: { time: daily.time } }, '2026-11-21'), /Insufficient/);
+});
+
+test('partial precipitation uses only valid days and counts genuine zeroes', () => {
+  const { daily } = makeArchivePayload([2020], 11, [18, 19, 20, 21, 22], 10, 2);
+  const baseline = computeClimateNormalsFromArchive({
+    daily: { ...daily, precipitation_sum: [null, 4, 0, -1, null] },
+  }, '2026-11-21');
+  assert.equal(baseline.normalDailyPrecipMm, 2);
+  assert.equal(baseline.wetDayFrequencyPct, 50);
+  const bundle = makeSampleBundle({ dailyPrecips: [4, 0, 3] });
+  bundle.daily[0].precipitationSumMm = null;
+  bundle.current.precipitationMm = 12;
+  const report = buildClimateAnomalyReport(bundle, baseline);
+  assert.equal(report.todayPrecipMm, null);
+  assert.equal(report.todayPrecipDeltaMm, null);
+  assert.equal(report.precipDays, 2);
+  assert.equal(report.sevenDayPrecipMm, 3);
+  assert.equal(report.sevenDayPrecipDeltaMm, -1);
+  for (const day of bundle.daily) day.precipitationSumMm = null;
+  const missing = buildClimateAnomalyReport(bundle, baseline);
+  assert.equal(missing.sevenDayPrecipMm, null);
+  assert.equal(missing.sevenDayPrecipTier, null);
 });

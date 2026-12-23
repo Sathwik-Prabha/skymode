@@ -18,7 +18,25 @@ export interface StreamWeatherChatResult {
  * Streams a multi-turn weather assistant response from the server-side Gemini endpoint (`/api/weather-chat`).
  * Never imports `@google/genai` or handles API keys on the client.
  */
-export async function streamWeatherChat({
+export async function streamWeatherChat(params: StreamWeatherChatParams): Promise<StreamWeatherChatResult> {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const timeout = new Error('Weather assistant timed out after 25 seconds. Please try again.');
+  const timer = setTimeout(() => controller.abort(timeout), 25_000);
+  params.signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    if (params.signal?.aborted) cancel();
+    return await requestWeatherChat({ ...params, signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.reason === timeout) throw timeout;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    params.signal?.removeEventListener('abort', cancel);
+  }
+}
+
+async function requestWeatherChat({
   message,
   history,
   mode,
@@ -70,6 +88,7 @@ export async function streamWeatherChat({
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
+  let completed = false;
   let buffer = '';
   let fullText = '';
   let resolvedModel = mode === 'fast' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
@@ -94,6 +113,12 @@ export async function streamWeatherChat({
     try {
       parsed = JSON.parse(rawData) as Record<string, unknown>;
     } catch {
+      throw new Error('Invalid weather assistant stream data.');
+    }
+
+    if (eventName === 'done') {
+      if (parsed.ok !== true) throw new Error('Weather assistant response was incomplete.');
+      completed = true;
       return;
     }
 
@@ -120,7 +145,7 @@ export async function streamWeatherChat({
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
 
       let boundaryIdx = buffer.indexOf('\n\n');
       while (boundaryIdx !== -1) {
@@ -128,17 +153,21 @@ export async function streamWeatherChat({
         buffer = buffer.slice(boundaryIdx + 2);
         if (block) {
           processEventBlock(block);
+          if (completed) return { fullText, model: resolvedModel };
         }
         boundaryIdx = buffer.indexOf('\n\n');
       }
     }
 
+    buffer += decoder.decode();
     if (buffer.trim()) {
       processEventBlock(buffer.trim());
     }
   } finally {
+    void reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 
+  if (!completed) throw new Error('Weather assistant stream ended before completion. Please retry.');
   return { fullText, model: resolvedModel };
 }
