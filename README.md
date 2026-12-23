@@ -13,7 +13,7 @@ SKYMODE v2 is a weather PWA built with React, TypeScript, Vite and Three.js. It 
 - Weather Assistant through a server endpoint; no API key in the frontend
 
 ## Local development
-Requires Node.js 24 and npm. Dependency installation, type checking, unit tests and production build passed in the audit environment; the production build and PWA build pass, along with 71 utility tests.
+Requires Node.js 24 and npm. Dependency installation, type checking, unit tests and production build passed in the audit environment; the production build and PWA build pass, along with 74 utility tests.
 
 ```sh
 npm ci --ignore-scripts
