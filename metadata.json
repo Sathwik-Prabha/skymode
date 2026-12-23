@@ -1,0 +1,10 @@
+{
+  "name": "SKYMODE v2 major update",
+  "description": "Next-generation responsive weather experience powered by live Open-Meteo forecast and air quality data.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

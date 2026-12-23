@@ -1,0 +1,1776 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii tokens */
+  --radius-card: 16px;
+  --radius-panel: 24px;
+
+  /* 8px base spacing tokens */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Brand & vibrant atmospheric accent tokens */
+  --color-sky-lime: #C8F560;
+  --color-sky-cyan: #38E4F8;
+  --color-sky-azure: #3B82F6;
+  --color-sky-purple: #B59BFF;
+  --color-sky-purple-deep: #5B35F5;
+  --color-sky-coral: #FF7E67;
+  --color-sky-amber: #FFB84D;
+}
+
+:root {
+  --sky-bg: #EBF2FC;
+  --sky-surface: rgba(255, 255, 255, 0.78);
+  --sky-surface-elevated: rgba(255, 255, 255, 0.90);
+  --sky-border: rgba(15, 30, 68, 0.11);
+  --sky-text: #0B1222;
+  --sky-text-muted: #42526B;
+  --sky-accent-primary: #5B35F5;
+  --sky-accent-secondary: #0284C7;
+  --sky-accent-glow: rgba(91, 53, 245, 0.18);
+  --sky-rim-cool: rgba(56, 189, 248, 0.56);
+  --sky-rim-warm: rgba(167, 139, 250, 0.48);
+  --sky-shadow-card:
+    0 12px 30px -18px rgba(14, 34, 82, 0.22),
+    0 2px 8px -2px rgba(14, 34, 82, 0.06);
+  --sky-shadow-hero:
+    0 24px 54px -22px rgba(14, 34, 82, 0.28),
+    0 4px 16px -6px rgba(56, 130, 246, 0.14);
+  --sky-blur-bar: 10px;
+  --sky-blur-panel: 12px;
+  --z-backdrop: 0;
+  --z-content: 10;
+  --z-sticky: 40;
+  --z-search: 30;
+  --z-modal: 200;
+  --z-toast: 190;
+}
+
+.dark {
+  --sky-bg: #050914;
+  --sky-surface: rgba(12, 22, 44, 0.68);
+  --sky-surface-elevated: rgba(16, 28, 54, 0.80);
+  --sky-border: rgba(255, 255, 255, 0.14);
+  --sky-text: #F7F6F2;
+  --sky-text-muted: #A1B0C7;
+  --sky-accent-primary: #C8F560;
+  --sky-accent-secondary: #38E4F8;
+  --sky-accent-glow: rgba(200, 245, 96, 0.18);
+  --sky-rim-cool: rgba(56, 228, 248, 0.34);
+  --sky-rim-warm: rgba(181, 155, 255, 0.30);
+  --sky-shadow-card:
+    0 16px 36px -20px rgba(0, 0, 0, 0.72),
+    0 2px 8px -2px rgba(2, 8, 24, 0.55);
+  --sky-shadow-hero:
+    0 26px 58px -22px rgba(0, 0, 0, 0.78),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+  --sky-blur-bar: 10px;
+  --sky-blur-panel: 12px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  body {
+    overflow-x: hidden;
+    overflow-y: auto;
+    min-height: 100vh;
+    background-color: var(--sky-bg);
+    color: var(--sky-text);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 280ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .dark body,
+  .dark {
+    letter-spacing: 0.006em;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.sky-card-interactive {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sky-card-interactive:hover {
+  transform: translateY(-2.5px);
+}
+
+.sky-pressable {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.sky-pressable:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky-card-interactive:hover,
+  .sky-pressable:active {
+    transform: none !important;
+  }
+}
+
+.reduce-motion .sky-card-interactive:hover,
+.reduce-motion .sky-pressable:active {
+  transform: none !important;
+}
+
+/* Custom sleek horizontal scrollbars for 24h forecast */
+.sky-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+.sky-scroll::-webkit-scrollbar {
+  height: 5px;
+}
+.sky-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sky-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.3);
+  border-radius: 999px;
+}
+
+/* Weather SVG lightweight animations (compositor-only) */
+@keyframes sky-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(4px, -4px, 0);
+  }
+}
+
+@keyframes sky-float-slow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-5px, 3px, 0);
+  }
+}
+
+@keyframes sky-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sky-pulse-soft {
+  0%, 100% {
+    opacity: 0.82;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes sky-rain-drop {
+  0% {
+    transform: translate3d(0, -4px, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(-5px, 18px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes sky-snow-fall {
+  0% {
+    transform: translate3d(0, -3px, 0);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate3d(5px, 16px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes sky-lightning {
+  0%, 82%, 100% {
+    opacity: 0.15;
+  }
+  85% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 0.25;
+  }
+  91% {
+    opacity: 1;
+  }
+  95% {
+    opacity: 0.15;
+  }
+}
+
+@keyframes sky-twinkle {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.anim-float {
+  animation: sky-float 6s ease-in-out infinite;
+}
+.anim-float-slow {
+  animation: sky-float-slow 8s ease-in-out infinite;
+}
+.anim-spin-slow {
+  animation: sky-spin-slow 28s linear infinite;
+  transform-origin: center;
+}
+.anim-pulse-soft {
+  animation: sky-pulse-soft 4.5s ease-in-out infinite;
+  transform-origin: center;
+}
+.anim-rain {
+  animation: sky-rain-drop 1.4s linear infinite;
+}
+.anim-snow {
+  animation: sky-snow-fall 2.8s ease-in-out infinite;
+}
+.anim-lightning {
+  animation: sky-lightning 4.5s ease-in-out infinite;
+}
+.anim-twinkle {
+  animation: sky-twinkle 3.4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes sky-cloud-drift-slow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(42px, -8px, 0);
+  }
+}
+
+@keyframes sky-cloud-drift-rev {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-46px, 10px, 0);
+  }
+}
+
+.sky-cloud-drift-slow {
+  animation: sky-cloud-drift-slow 38s ease-in-out infinite;
+  will-change: transform;
+}
+
+.sky-cloud-drift-rev {
+  animation: sky-cloud-drift-rev 44s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes sky-float-6s {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+.sky-float-6s {
+  animation: sky-float-6s 6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-float,
+  .anim-float-slow,
+  .anim-spin-slow,
+  .anim-pulse-soft,
+  .anim-rain,
+  .anim-snow,
+  .anim-lightning,
+  .anim-twinkle,
+  .sky-cloud-drift-slow,
+  .sky-cloud-drift-rev,
+  .sky-float-6s {
+    animation: none !important;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+.reduce-motion .anim-float,
+.reduce-motion .anim-float-slow,
+.reduce-motion .anim-spin-slow,
+.reduce-motion .anim-pulse-soft,
+.reduce-motion .anim-rain,
+.reduce-motion .anim-snow,
+.reduce-motion .anim-lightning,
+.reduce-motion .anim-twinkle,
+.reduce-motion .sky-cloud-drift-slow,
+.reduce-motion .sky-cloud-drift-rev,
+.reduce-motion .sky-float-6s {
+  animation: none !important;
+}
+
+/* ============================================================================
+   OPTICAL LIQUID GLASS 4.0 MATERIAL SYSTEM (SKYMODE v2)
+   - Restrained optical blur (<= 12px) so glass stays luminous, sharp & fast
+   - Dual-tone chromatic Fresnel bezel edges (cyan grazing / iris opposite rim)
+   - High-contrast dual-theme tuning for daylight clarity & rich midnight depth
+   - Selective SVG Snell's Law curved-bezel refraction on focal hero & primary cards
+   ============================================================================ */
+
+@layer components {
+  .liquid-glass,
+  .liquid-glass-hero,
+  .liquid-glass-focal {
+    position: relative;
+    isolation: isolate;
+    --lg-mx: 26%;
+    --lg-my: 16%;
+  }
+
+  .liquid-glass-bar {
+    isolation: isolate;
+    --lg-mx: 26%;
+    --lg-my: 16%;
+  }
+
+  /* Secondary / Dense Telemetry Cards — crisp crystal translucency with vibrant chromatic edge catchlight
+     (no stacked per-card backdrop-blur so numbers and charts remain razor-sharp at 60fps) */
+  .liquid-glass {
+    background: linear-gradient(
+      148deg,
+      rgba(255, 255, 255, 0.84) 0%,
+      rgba(246, 251, 255, 0.76) 52%,
+      rgba(236, 245, 255, 0.72) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    border-top-color: rgba(255, 255, 255, 0.98);
+    border-left-color: var(--sky-rim-cool);
+    border-right-color: var(--sky-rim-warm);
+    box-shadow:
+      var(--sky-shadow-card),
+      inset 0 1px 0 rgba(255, 255, 255, 0.98),
+      inset 0 -1px 0 rgba(56, 130, 246, 0.08);
+  }
+
+  .dark .liquid-glass {
+    background: linear-gradient(
+      148deg,
+      rgba(24, 38, 70, 0.64) 0%,
+      rgba(13, 22, 44, 0.70) 52%,
+      rgba(8, 15, 32, 0.78) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-top-color: rgba(255, 255, 255, 0.28);
+    border-left-color: var(--sky-rim-cool);
+    border-right-color: var(--sky-rim-warm);
+    box-shadow:
+      var(--sky-shadow-card),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      inset 0 -1px 0 rgba(56, 228, 248, 0.08);
+  }
+
+  /* Selected Focal Forecast Cards — Authentic Apple Liquid Glass */
+  .liquid-glass-focal {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(242, 248, 255, 0.56) 100%
+    );
+    -webkit-backdrop-filter: blur(28px) saturate(165%);
+    backdrop-filter: blur(28px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.52);
+    border-radius: 28px;
+    box-shadow:
+      0 24px 48px -12px rgba(0, 0, 0, 0.22),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+  }
+
+  html:not(.dark)[data-sky-phase="dawn"] .liquid-glass-focal {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.62) 0%,
+      rgba(255, 248, 240, 0.36) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.56);
+    box-shadow:
+      0 24px 48px -16px rgba(108, 68, 38, 0.22),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+  }
+
+  .dark .liquid-glass-focal {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.04) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      0 24px 48px -12px rgba(0, 0, 0, 0.35),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.38);
+  }
+
+  /* Primary Weather Hero Liquid Lens — Ultra-Clean Clear Frosted Apple Liquid Glass */
+  .liquid-glass-hero {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+    border-radius: 28px;
+    box-shadow:
+      0 20px 50px rgba(0, 30, 80, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  .dark .liquid-glass-hero {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      0 20px 50px rgba(0, 30, 80, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  /* Sticky Navigation Bar, Mobile Dock & Dropdowns — high legibility, luminous rim */
+  .liquid-glass-bar {
+    background: linear-gradient(
+      180deg,
+      rgba(250, 252, 255, 0.88) 0%,
+      rgba(238, 246, 255, 0.84) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.72);
+    -webkit-backdrop-filter: blur(10px) saturate(165%);
+    backdrop-filter: blur(10px) saturate(165%);
+    box-shadow:
+      0 8px 26px -14px rgba(14, 34, 82, 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.98),
+      inset 0 -1px 0 rgba(91, 53, 245, 0.08);
+  }
+
+  .dark .liquid-glass-bar {
+    background: linear-gradient(
+      180deg,
+      rgba(10, 18, 36, 0.82) 0%,
+      rgba(6, 12, 26, 0.88) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.13);
+    box-shadow:
+      0 10px 28px -14px rgba(0, 0, 0, 0.78),
+      inset 0 1px 0 rgba(255, 255, 255, 0.20),
+      inset 0 -1px 0 rgba(56, 228, 248, 0.08);
+  }
+
+  /* Search Field & Compact Floating Controls */
+  .liquid-glass-search {
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(14, 34, 82, 0.12);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.96),
+      0 4px 12px -6px rgba(14, 34, 82, 0.14);
+  }
+
+  .dark .liquid-glass-search {
+    background: rgba(18, 30, 56, 0.68);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.20),
+      0 4px 12px -6px rgba(0, 0, 0, 0.52);
+  }
+
+  /* Keep unified Apple Liquid Glass blur(26px) saturate(165%) without down-stepping to 8px SVG override */
+  .lg-svg-refract .liquid-glass-hero.lg-in-view,
+  .lg-svg-refract .liquid-glass-focal.lg-in-view {
+    -webkit-backdrop-filter: blur(26px) saturate(165%);
+    backdrop-filter: blur(26px) saturate(165%);
+  }
+
+  /* Daylight & Moon sub-cards — True Clear Frosted Liquid Glass */
+  .liquid-glass-sub {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      0 20px 50px rgba(0, 30, 80, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  .dark .liquid-glass-sub {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      0 20px 50px rgba(0, 30, 80, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  /* Chromatic top meniscus sheen line on hero & focal cards */
+  .liquid-glass-hero::before,
+  .liquid-glass-focal::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(
+      110deg,
+      rgba(56, 228, 248, 0.18) 0%,
+      rgba(255, 255, 255, 0.24) 24%,
+      transparent 48%,
+      rgba(181, 155, 255, 0.14) 100%
+    );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    padding: 1px;
+    opacity: 0.72;
+  }
+
+  .dark .liquid-glass-hero::before,
+  .dark .liquid-glass-focal::before {
+    background: linear-gradient(
+      110deg,
+      rgba(56, 228, 248, 0.42) 0%,
+      rgba(255, 255, 255, 0.22) 26%,
+      transparent 52%,
+      rgba(181, 155, 255, 0.36) 82%,
+      rgba(200, 245, 96, 0.24) 100%
+    );
+    opacity: 0.85;
+  }
+
+  /* Directional Specular Reflection & Pointer-Responsive Caustic Highlight */
+  .liquid-glass::after,
+  .liquid-glass-hero::after,
+  .liquid-glass-focal::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 1;
+    background: radial-gradient(
+      420px circle at var(--lg-mx, 26%) var(--lg-my, 16%),
+      rgba(255, 255, 255, 0.30) 0%,
+      rgba(56, 189, 248, 0.10) 32%,
+      rgba(167, 139, 250, 0.05) 52%,
+      transparent 72%
+    );
+    opacity: 0.44;
+    transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .dark .liquid-glass::after,
+  .dark .liquid-glass-hero::after,
+  .dark .liquid-glass-focal::after {
+    background: radial-gradient(
+      420px circle at var(--lg-mx, 26%) var(--lg-my, 16%),
+      rgba(255, 255, 255, 0.13) 0%,
+      rgba(56, 228, 248, 0.08) 32%,
+      rgba(181, 155, 255, 0.05) 52%,
+      transparent 72%
+    );
+    opacity: 0.52;
+  }
+
+  .liquid-glass:hover::after,
+  .liquid-glass-hero:hover::after,
+  .liquid-glass-focal:hover::after {
+    opacity: 0.9;
+  }
+
+  /* Vibrant tactile icon button styling reused in Header & toolbars */
+  .lg-icon-btn {
+    border: 1px solid rgba(14, 34, 82, 0.11);
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.86) 0%, rgba(240, 247, 255, 0.72) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 2px 8px -4px rgba(14, 34, 82, 0.12);
+  }
+
+  .lg-icon-btn:hover {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.98) 0%, rgba(235, 244, 255, 0.92) 100%);
+    border-color: rgba(91, 53, 245, 0.42);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 6px 14px -6px rgba(91, 53, 245, 0.24);
+  }
+
+  .dark .lg-icon-btn {
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.09) 0%, rgba(12, 22, 44, 0.58) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 2px 10px -4px rgba(0, 0, 0, 0.45);
+  }
+
+  .dark .lg-icon-btn:hover {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(18, 32, 62, 0.72) 100%);
+    border-color: rgba(56, 228, 248, 0.42);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.26),
+      0 6px 16px -6px rgba(56, 228, 248, 0.24);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .liquid-glass::after,
+    .liquid-glass-hero::after,
+    .liquid-glass-focal::after {
+      transition: none;
+    }
+  }
+
+  .reduce-motion .liquid-glass::after,
+  .reduce-motion .liquid-glass-hero::after,
+  .reduce-motion .liquid-glass-focal::after {
+    transition: none;
+  }
+
+  /* Floating 3-pill header capsules — True Clear Frosted Apple Liquid Glass */
+  .lg-nav-pill {
+    position: relative;
+    color: var(--sky-nav-ink, #0B1B32);
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    box-shadow:
+      0 20px 50px rgba(0, 30, 80, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  .dark .lg-nav-pill {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      0 20px 50px rgba(0, 30, 80, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  /* Semantic Hero & Nav Ink Tokens (strong contrast across all 4 sky phases) */
+  :root {
+    --sky-hero-ink: #0B1B32;
+    --sky-hero-muted: #2B405A;
+    --sky-hero-subtle: rgba(15, 33, 59, 0.72);
+    --sky-hero-rule: rgba(15, 33, 59, 0.14);
+    --sky-nav-ink: #0B1B32;
+    --sky-nav-muted: #263A54;
+    --sky-pill-active-bg: rgba(255, 255, 255, 0.28);
+    --sky-pill-active-ink: #0B1B32;
+  }
+
+  html:not(.dark)[data-sky-phase="day"] {
+    --sky-hero-ink: #FFFFFF;
+    --sky-hero-muted: rgba(242, 249, 255, 0.94);
+    --sky-hero-subtle: rgba(232, 245, 255, 0.88);
+    --sky-hero-rule: rgba(255, 255, 255, 0.22);
+    --sky-nav-ink: #FFFFFF;
+    --sky-nav-muted: rgba(244, 250, 255, 0.90);
+    --sky-pill-active-bg: rgba(255, 255, 255, 0.28);
+    --sky-pill-active-ink: #FFFFFF;
+  }
+
+  .dark {
+    --sky-hero-ink: #FFFFFF;
+    --sky-hero-muted: rgba(226, 236, 250, 0.92);
+    --sky-hero-subtle: rgba(214, 226, 246, 0.86);
+    --sky-hero-rule: rgba(255, 255, 255, 0.18);
+    --sky-nav-ink: #FFFFFF;
+    --sky-nav-muted: rgba(230, 240, 255, 0.88);
+    --sky-pill-active-bg: rgba(255, 255, 255, 0.28);
+    --sky-pill-active-ink: #FFFFFF;
+  }
+
+  .sky-hero-ink { color: var(--sky-hero-ink); }
+  .sky-hero-muted { color: var(--sky-hero-muted); }
+  .sky-hero-subtle { color: var(--sky-hero-subtle); }
+  .sky-hero-rule { border-color: var(--sky-hero-rule); }
+  .sky-nav-ink { color: var(--sky-nav-ink); }
+  .sky-nav-muted { color: var(--sky-nav-muted); }
+
+  html:not(.dark)[data-sky-phase="day"] .sky-hero-ink,
+  html:not(.dark)[data-sky-phase="day"] .sky-nav-ink,
+  .dark .sky-hero-ink,
+  .dark .sky-nav-ink {
+    text-shadow: 0 1px 2px rgba(6, 20, 52, 0.24);
+  }
+
+  /* Afternoon bright azure sky — exact clear frosted Apple Liquid Glass */
+  html:not(.dark)[data-sky-phase="day"] .lg-nav-pill,
+  html:not(.dark)[data-sky-phase="day"] .liquid-glass-hero,
+  html:not(.dark)[data-sky-phase="day"] .lg-panel-glass,
+  html:not(.dark)[data-sky-phase="day"] .liquid-glass-sub {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      0 20px 50px rgba(0, 30, 80, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  /* Morning light mode translucent warm cream-gold glass (readable dark ink) */
+  html:not(.dark)[data-sky-phase="dawn"] .liquid-glass-hero,
+  html:not(.dark)[data-sky-phase="dawn"] .lg-panel-glass {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 252, 246, 0.42) 0%,
+      rgba(255, 240, 222, 0.22) 100%
+    );
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.48);
+    border-top: 1px solid rgba(255, 255, 255, 0.78);
+    border-radius: 28px;
+    box-shadow:
+      0 20px 50px rgba(108, 68, 38, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  }
+
+  html:not(.dark)[data-sky-phase="dawn"] .liquid-glass-sub {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 253, 249, 0.52) 0%,
+      rgba(255, 242, 226, 0.34) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      0 8px 20px -12px rgba(108, 68, 38, 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  }
+
+  html:not(.dark)[data-sky-phase="dawn"] .lg-nav-pill {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 252, 248, 0.42) 0%,
+      rgba(246, 246, 252, 0.24) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.56);
+  }
+
+  /* Evening dark-mode translucent Apple Liquid Glass */
+  .dark[data-sky-phase="dusk"] .liquid-glass-hero,
+  .dark[data-sky-phase="dusk"] .lg-panel-glass,
+  .dark[data-sky-phase="dusk"] .liquid-glass-sub {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      0 20px 50px rgba(0, 30, 80, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  /* Right Panel & Standalone Vibe Card — True Clear Frosted Apple Liquid Glass */
+  .lg-panel-glass {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+    border-radius: 28px;
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    box-shadow:
+      0 20px 50px rgba(0, 30, 80, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  .dark .lg-panel-glass {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.06) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      0 20px 50px rgba(0, 30, 80, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  /* Subtle tilted translucent glass sheet peeking behind cards */
+  .lg-tilt-sheet {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.36);
+    transform: rotate(-1.6deg) translateY(1px);
+    transform-origin: center;
+    z-index: 0;
+  }
+
+  .dark .lg-tilt-sheet {
+    background: linear-gradient(150deg, rgba(160, 210, 255, 0.10) 0%, rgba(255, 255, 255, 0.03) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  /* Phase-harmonized hero temperature gradient numerals */
+  .sky-temp-grad {
+    background: linear-gradient(180deg, #32609A 0%, #6B94BF 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  html:not(.dark)[data-sky-phase="day"] .sky-temp-grad {
+    background: linear-gradient(180deg, #FFFFFF 0%, #C7E4FF 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .dark .sky-temp-grad {
+    background: linear-gradient(180deg, #FFFFFF 0%, #A9CEFF 68%, #98AFFF 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .dark[data-sky-phase="dusk"] .sky-temp-grad {
+    background: linear-gradient(180deg, #FFF7EC 0%, #FFBE86 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Floating Ask AI — Matching Frosted Liquid Glass Pill */
+  .lg-ask-ai-pill {
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.20);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    color: #FFFFFF;
+    text-shadow: 0 1px 2px rgba(0, 24, 68, 0.28);
+    box-shadow:
+      0 14px 36px rgba(0, 30, 80, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.52);
+  }
+
+  .lg-ask-ai-pill:hover {
+    background: rgba(255, 255, 255, 0.28);
+    border-color: rgba(255, 255, 255, 0.62);
+    box-shadow:
+      0 18px 42px rgba(0, 30, 80, 0.26),
+      inset 0 1px 0 rgba(255, 255, 255, 0.68);
+  }
+
+  /* Layered offset back-sheet inside Daylight & Moon cards matching target mockups */
+  .lg-sub-sheet {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.14) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.56);
+    transform: rotate(-2.4deg) translateY(2px);
+    transform-origin: center;
+    z-index: 0;
+  }
+
+  .dark .lg-sub-sheet {
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.10) 0%, rgba(160, 200, 255, 0.03) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  /* Inline Save/Saved glass chip beside city name */
+  .lg-hero-save-btn {
+    border: 1px solid rgba(15, 33, 59, 0.16);
+    background: rgba(255, 255, 255, 0.52);
+    color: var(--sky-hero-ink);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+
+  .lg-hero-save-btn:hover {
+    background: rgba(255, 255, 255, 0.78);
+  }
+
+  html:not(.dark)[data-sky-phase="day"] .lg-hero-save-btn {
+    border-color: rgba(255, 255, 255, 0.42);
+    background: rgba(255, 255, 255, 0.18);
+    color: #FFFFFF;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52);
+  }
+
+  html:not(.dark)[data-sky-phase="day"] .lg-hero-save-btn:hover {
+    background: rgba(255, 255, 255, 0.28);
+  }
+
+  .dark .lg-hero-save-btn {
+    border-color: rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.10);
+    color: #F7F9FF;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .dark .lg-hero-save-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  /* Next-6-Hours timeline — Only "Now" row highlighted with a bright frosted glass capsule */
+  .lg-row-current {
+    background: rgba(255, 255, 255, 0.24);
+    border: 1px solid rgba(255, 255, 255, 0.42);
+    border-top: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      0 10px 24px -12px rgba(0, 30, 80, 0.20),
+      inset 0 1px 0 rgba(255, 255, 255, 0.52);
+  }
+
+  html:not(.dark)[data-sky-phase="day"] .lg-row-current {
+    background: rgba(255, 255, 255, 0.24);
+    border-color: rgba(255, 255, 255, 0.45);
+    box-shadow:
+      0 10px 24px -12px rgba(0, 30, 80, 0.20),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  .dark .lg-row-current {
+    background: rgba(255, 255, 255, 0.24);
+    border-color: rgba(255, 255, 255, 0.42);
+    border-top-color: rgba(255, 255, 255, 0.65);
+    box-shadow:
+      0 10px 24px -12px rgba(0, 30, 80, 0.20),
+      inset 0 1px 0 rgba(255, 255, 255, 0.52);
+  }
+
+  .lg-row-highlight {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 240, 214, 0.74) 0%,
+      rgba(255, 224, 182, 0.56) 100%
+    );
+    border: 1px solid rgba(242, 186, 108, 0.72);
+    box-shadow:
+      0 8px 20px -10px rgba(220, 146, 56, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  }
+
+  html:not(.dark)[data-sky-phase="day"] .lg-row-highlight {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(164, 218, 255, 0.22) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.58);
+    box-shadow:
+      0 8px 20px -12px rgba(7, 46, 112, 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  }
+
+  .dark .lg-row-highlight {
+    background: linear-gradient(
+      90deg,
+      rgba(56, 200, 248, 0.22) 0%,
+      rgba(104, 128, 218, 0.20) 64%,
+      rgba(255, 184, 132, 0.16) 100%
+    );
+    border-color: rgba(114, 224, 255, 0.68);
+    box-shadow:
+      0 0 22px -8px rgba(56, 224, 248, 0.55),
+      inset 0 1px 0 rgba(220, 248, 255, 0.40);
+  }
+
+  .dark[data-sky-phase="dusk"] .lg-row-highlight {
+    background: linear-gradient(
+      90deg,
+      rgba(244, 152, 102, 0.26) 0%,
+      rgba(154, 96, 114, 0.24) 100%
+    );
+    border-color: rgba(255, 198, 156, 0.56);
+    box-shadow:
+      0 0 20px -8px rgba(255, 156, 104, 0.45),
+      inset 0 1px 0 rgba(255, 232, 214, 0.34);
+  }
+
+  /* Compact bordered inline change badge inside Next-6-Hours rows */
+  .lg-change-pill {
+    border: 1px solid rgba(15, 33, 59, 0.20);
+    background: rgba(255, 255, 255, 0.52);
+    color: var(--sky-hero-ink);
+  }
+
+  html:not(.dark)[data-sky-phase="day"] .lg-change-pill {
+    border-color: rgba(255, 255, 255, 0.46);
+    background: rgba(255, 255, 255, 0.16);
+    color: #FFFFFF;
+  }
+
+  .dark .lg-change-pill {
+    border-color: rgba(150, 226, 255, 0.38);
+    background: rgba(16, 42, 72, 0.52);
+    color: #E2F6FF;
+  }
+
+  .dark[data-sky-phase="dusk"] .lg-change-pill {
+    border-color: rgba(255, 196, 150, 0.46);
+    background: rgba(192, 112, 72, 0.32);
+    color: #FFEAD6;
+  }
+
+  /* Keep card text and interactive controls strictly above optical reflection layer */
+  .liquid-glass > *,
+  .liquid-glass-hero > *,
+  .liquid-glass-focal > * {
+    position: relative;
+    z-index: 2;
+  }
+}
+
+/* ==========================================================================
+   GLOBAL PHOTOGRAPHIC SKY APPLE LIQUID GLASS & CONTRAST SYSTEM
+   Intentionally UNLAYERED so it always beats Tailwind v4 @layer utilities
+   (text-slate-*, dark:text-*, border-slate-*, bg-white/*) across EVERY card,
+   chart, tab, modal, and drawer keyed on <html data-sky-scene="..."
+   data-weather-condition="..." data-contrast-mode="dark-text|light-text">.
+   ========================================================================== */
+
+  /* Global semantic contrast tokens driven by data-contrast-mode */
+  html[data-contrast-mode="light-text"] {
+    --sky-text: #ffffff;
+    --sky-text-muted: rgba(255, 255, 255, 0.78);
+    --sky-hero-ink: #ffffff;
+    --sky-hero-muted: rgba(255, 255, 255, 0.84);
+    --sky-hero-subtle: rgba(232, 242, 255, 0.78);
+    --sky-hero-rule: rgba(255, 255, 255, 0.18);
+    --sky-nav-ink: #ffffff;
+    --sky-nav-muted: rgba(242, 248, 255, 0.84);
+    --sky-pill-active-bg: rgba(255, 255, 255, 0.24);
+    --sky-pill-active-ink: #ffffff;
+    --sky-card-divider: rgba(255, 255, 255, 0.14);
+    --sky-card-chip-bg: rgba(255, 255, 255, 0.12);
+    --sky-card-chip-border: rgba(255, 255, 255, 0.22);
+  }
+
+  html[data-contrast-mode="dark-text"] {
+    --sky-text: #10243e;
+    --sky-text-muted: rgba(16, 36, 62, 0.72);
+    --sky-hero-ink: #10243e;
+    --sky-hero-muted: rgba(16, 36, 62, 0.78);
+    --sky-hero-subtle: rgba(16, 36, 62, 0.70);
+    --sky-hero-rule: rgba(16, 36, 62, 0.14);
+    --sky-nav-ink: #10243e;
+    --sky-nav-muted: rgba(16, 36, 62, 0.78);
+    --sky-pill-active-bg: rgba(255, 255, 255, 0.56);
+    --sky-pill-active-ink: #10243e;
+    --sky-card-divider: rgba(16, 36, 62, 0.12);
+    --sky-card-chip-bg: rgba(255, 255, 255, 0.44);
+    --sky-card-chip-border: rgba(16, 36, 62, 0.14);
+  }
+
+  html[data-contrast-mode="light-text"] .sky-hero-ink,
+  html[data-contrast-mode="light-text"] .sky-nav-ink {
+    text-shadow: 0 1px 4px rgba(0, 18, 52, 0.28);
+  }
+
+  /* Bright Afternoon clear/partly-cloudy subtle legible text shadow */
+  html[data-sky-scene="afternoon"][data-contrast-mode="light-text"] .liquid-glass-hero,
+  html[data-sky-scene="afternoon"][data-contrast-mode="light-text"] .lg-panel-glass,
+  html[data-sky-scene="afternoon"][data-contrast-mode="light-text"] .liquid-glass,
+  html[data-sky-scene="afternoon"][data-contrast-mode="light-text"] .liquid-glass-focal,
+  html[data-sky-scene="afternoon"][data-contrast-mode="light-text"] .lg-nav-pill {
+    background: linear-gradient(135deg, rgba(12, 42, 98, 0.34) 0%, rgba(10, 34, 82, 0.22) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    border-top: 1px solid rgba(255, 255, 255, 0.62);
+    text-shadow: 0 1px 8px rgba(6, 24, 62, 0.38);
+  }
+
+  html[data-sky-scene="afternoon"][data-contrast-mode="light-text"] .lg-controls-pill {
+    background: linear-gradient(135deg, rgba(10, 34, 82, 0.50) 0%, rgba(8, 26, 68, 0.38) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.36);
+  }
+
+  html[data-contrast-mode="dark-text"] .sky-hero-ink,
+  html[data-contrast-mode="dark-text"] .sky-nav-ink {
+    text-shadow: none;
+  }
+
+  /* Main Hero, Right Panel & Top Nav Pills — Afternoon / Evening / Night */
+  html[data-sky-scene="afternoon"] .liquid-glass-hero,
+  html[data-sky-scene="afternoon"] .lg-panel-glass,
+  html[data-sky-scene="afternoon"] .lg-nav-pill,
+  html[data-sky-scene="evening"] .liquid-glass-hero,
+  html[data-sky-scene="evening"] .lg-panel-glass,
+  html[data-sky-scene="evening"] .lg-nav-pill,
+  html[data-sky-scene="night"] .liquid-glass-hero,
+  html[data-sky-scene="night"] .lg-panel-glass,
+  html[data-sky-scene="night"] .lg-nav-pill {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.03) 100%
+    );
+    -webkit-backdrop-filter: blur(26px) saturate(165%);
+    backdrop-filter: blur(26px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-top: 1px solid rgba(255, 255, 255, 0.60);
+    box-shadow:
+      0 24px 48px -12px rgba(0, 20, 60, 0.32),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    color: #ffffff;
+  }
+
+  /* Morning + Clear/Partly-Cloudy (dark-text) — bright frosted glass */
+  html[data-contrast-mode="dark-text"] .liquid-glass-hero,
+  html[data-contrast-mode="dark-text"].lg-svg-refract .liquid-glass-hero.lg-in-view,
+  html[data-contrast-mode="dark-text"] .lg-panel-glass,
+  html[data-contrast-mode="dark-text"] .lg-nav-pill {
+    background: rgba(255, 255, 255, 0.34);
+    -webkit-backdrop-filter: blur(26px) saturate(150%);
+    backdrop-filter: blur(26px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    border-top: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow:
+      0 20px 44px -14px rgba(16, 36, 62, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    color: #10243e;
+  }
+
+  /* CRITICAL WORST-CASE: Morning + Overcast/Fog/Drizzle/Rain/Snow/Storm -> darker frosted glass + white ink */
+  html[data-sky-scene="morning"][data-contrast-mode="light-text"] .liquid-glass-hero,
+  html[data-sky-scene="morning"][data-contrast-mode="light-text"].lg-svg-refract .liquid-glass-hero.lg-in-view,
+  html[data-sky-scene="morning"][data-contrast-mode="light-text"] .lg-panel-glass,
+  html[data-sky-scene="morning"][data-contrast-mode="light-text"] .lg-nav-pill {
+    background: linear-gradient(
+      135deg,
+      rgba(16, 28, 52, 0.44) 0%,
+      rgba(10, 18, 38, 0.30) 100%
+    );
+    -webkit-backdrop-filter: blur(26px) saturate(165%);
+    backdrop-filter: blur(26px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-top: 1px solid rgba(255, 255, 255, 0.48);
+    box-shadow:
+      0 24px 48px -12px rgba(6, 12, 28, 0.38),
+      inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    color: #ffffff;
+  }
+
+  html[data-sky-scene] .liquid-glass-hero,
+  html[data-sky-scene] .lg-panel-glass {
+    border-radius: 28px;
+  }
+
+  /* Scrolled Cards & Secondary Tabs (Hourly, Daily, Radar, Insights, Solar, Lifestyle, Outfit, Garden, Climate, Alerts, Compare, Saved) */
+  html[data-contrast-mode="light-text"] .liquid-glass,
+  html[data-contrast-mode="light-text"] .liquid-glass-focal,
+  html[data-contrast-mode="light-text"].lg-svg-refract .liquid-glass-focal.lg-in-view {
+    background: linear-gradient(
+      135deg,
+      rgba(14, 28, 58, 0.48) 0%,
+      rgba(8, 18, 40, 0.34) 100%
+    );
+    -webkit-backdrop-filter: blur(24px) saturate(155%);
+    backdrop-filter: blur(24px) saturate(155%);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    border-top: 1px solid rgba(255, 255, 255, 0.42);
+    box-shadow:
+      0 20px 44px -14px rgba(0, 16, 48, 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+  }
+
+  html[data-contrast-mode="dark-text"] .liquid-glass,
+  html[data-contrast-mode="dark-text"] .liquid-glass-focal,
+  html[data-contrast-mode="dark-text"].lg-svg-refract .liquid-glass-focal.lg-in-view {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.44) 0%,
+      rgba(255, 255, 255, 0.28) 100%
+    );
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    backdrop-filter: blur(24px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.58);
+    border-top: 1px solid rgba(255, 255, 255, 0.72);
+    box-shadow:
+      0 18px 40px -16px rgba(16, 36, 62, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.72);
+    color: #10243e;
+  }
+
+  /* Daylight window & Moon phase sub-cards + nested sub-surfaces */
+  html[data-sky-scene="afternoon"] .liquid-glass-sub {
+    background: rgba(8, 36, 92, 0.24);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+    color: #ffffff;
+  }
+
+  html[data-sky-scene="evening"] .liquid-glass-sub,
+  html[data-sky-scene="night"] .liquid-glass-sub,
+  html[data-sky-scene="morning"][data-contrast-mode="light-text"] .liquid-glass-sub {
+    background: rgba(8, 12, 32, 0.38);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
+
+  html[data-contrast-mode="dark-text"] .liquid-glass-sub {
+    background: rgba(255, 255, 255, 0.48);
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+    box-shadow:
+      0 10px 24px -14px rgba(16, 36, 62, 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    color: #10243e;
+  }
+
+  /* Modals & Weather Assistant Drawer (extra frost for clean overlay readability) */
+  html[data-contrast-mode="light-text"] [role="dialog"] .liquid-glass,
+  html[data-contrast-mode="light-text"] .lg-chat-drawer {
+    background: linear-gradient(
+      145deg,
+      rgba(12, 22, 46, 0.78) 0%,
+      rgba(8, 14, 32, 0.84) 100%
+    );
+    -webkit-backdrop-filter: blur(30px) saturate(165%);
+    backdrop-filter: blur(30px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    border-top: 1px solid rgba(255, 255, 255, 0.36);
+    color: #ffffff;
+  }
+
+  html[data-contrast-mode="dark-text"] [role="dialog"] .liquid-glass,
+  html[data-contrast-mode="dark-text"] .lg-chat-drawer {
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.76) 0%,
+      rgba(244, 248, 255, 0.68) 100%
+    );
+    -webkit-backdrop-filter: blur(30px) saturate(155%);
+    backdrop-filter: blur(30px) saturate(155%);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    color: #10243e;
+  }
+
+  /* Footer harmonized with global glass contrast mode */
+  html[data-contrast-mode="light-text"] footer {
+    background: rgba(8, 16, 36, 0.42);
+    border-top-color: rgba(255, 255, 255, 0.14);
+  }
+
+  html[data-contrast-mode="dark-text"] footer {
+    background: rgba(255, 255, 255, 0.34);
+    border-top-color: rgba(16, 36, 62, 0.12);
+  }
+
+  /* Auto-harmonize Tailwind slate text, dividers, subtle tracks, and chart labels inside glass surfaces */
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal, .liquid-glass-hero, .lg-panel-glass, .liquid-glass-sub, .lg-chat-drawer) :is(
+    .text-slate-950,
+    .text-slate-900,
+    .text-slate-800,
+    .dark\:text-\[\#F5F3EF\],
+    .dark\:text-slate-100
+  ):not(.bg-\[\#C8F560\]):not(.bg-white) {
+    color: #ffffff;
+  }
+
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal, .liquid-glass-hero, .lg-panel-glass, .liquid-glass-sub, .lg-chat-drawer) :is(
+    .text-slate-700,
+    .text-slate-600,
+    .text-slate-500,
+    .text-slate-400,
+    .dark\:text-slate-200,
+    .dark\:text-slate-300,
+    .dark\:text-slate-400,
+    .dark\:text-slate-500
+  ):not(.bg-\[\#C8F560\]):not(.bg-white) {
+    color: rgba(255, 255, 255, 0.78);
+  }
+
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal, .liquid-glass-hero, .lg-panel-glass, .liquid-glass-sub, .lg-chat-drawer) :is(
+    .border-slate-100,
+    .border-slate-200,
+    .border-slate-200\/75,
+    .border-slate-200\/80,
+    .border-slate-200\/85,
+    .border-slate-300,
+    .border-slate-300\/80,
+    .border-slate-300\/85
+  ) {
+    border-color: var(--sky-card-divider);
+  }
+
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal, .lg-chat-drawer) :is(
+    .divide-slate-100,
+    .divide-slate-200
+  ) > :not(:last-child) {
+    border-color: var(--sky-card-divider);
+  }
+
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal, .lg-chat-drawer) :is(
+    .bg-slate-100,
+    .bg-slate-50,
+    .bg-slate-50\/70,
+    .bg-slate-50\/80,
+    .bg-slate-200\/70,
+    .bg-slate-200\/80,
+    .bg-white\/60,
+    .bg-white\/70,
+    .bg-white\/80,
+    .bg-white\/90
+  ) {
+    background-color: var(--sky-card-chip-bg);
+    border-color: var(--sky-card-chip-border);
+  }
+
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal, .lg-chat-drawer) [aria-pressed="true"].bg-white,
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal, .lg-chat-drawer) .bg-white.shadow-xs {
+    background-color: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+  }
+
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal, .lg-chat-drawer) input,
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal, .lg-chat-drawer) textarea {
+    color: #ffffff;
+  }
+
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal, .lg-chat-drawer) input::placeholder,
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal, .lg-chat-drawer) textarea::placeholder {
+    color: rgba(255, 255, 255, 0.62);
+  }
+
+  html[data-contrast-mode="light-text"] :is(.liquid-glass, .liquid-glass-focal) svg text {
+    fill: rgba(255, 255, 255, 0.84);
+  }
+
+  html[data-contrast-mode="dark-text"] :is(.liquid-glass, .liquid-glass-focal, .liquid-glass-hero, .lg-panel-glass, .liquid-glass-sub, .lg-chat-drawer) :is(
+    .text-slate-950,
+    .text-slate-900,
+    .text-slate-800,
+    .dark\:text-\[\#F5F3EF\],
+    .dark\:text-slate-100
+  ):not(.bg-\[\#6D4AFF\]):not(.bg-slate-900) {
+    color: #10243e;
+  }
+
+  html[data-contrast-mode="dark-text"] :is(.liquid-glass, .liquid-glass-focal, .liquid-glass-hero, .lg-panel-glass, .liquid-glass-sub, .lg-chat-drawer) :is(
+    .text-slate-700,
+    .text-slate-600,
+    .text-slate-500,
+    .text-slate-400,
+    .dark\:text-slate-200,
+    .dark\:text-slate-300,
+    .dark\:text-slate-400,
+    .dark\:text-slate-500
+  ) {
+    color: rgba(16, 36, 62, 0.72);
+  }
+
+  html[data-contrast-mode="dark-text"] :is(.liquid-glass, .liquid-glass-focal, .liquid-glass-hero, .lg-panel-glass, .liquid-glass-sub, .lg-chat-drawer) :is(
+    .border-slate-100,
+    .border-slate-200,
+    .border-slate-200\/75,
+    .border-slate-200\/80,
+    .border-slate-200\/85,
+    .border-slate-300,
+    .border-slate-300\/80,
+    .border-slate-300\/85
+  ) {
+    border-color: var(--sky-card-divider);
+  }
+
+  html[data-contrast-mode="dark-text"] :is(.liquid-glass, .liquid-glass-focal) svg text {
+    fill: rgba(16, 36, 62, 0.78);
+  }
+
+  /* Subtle back-sheets harmonized per contrast mode */
+  html[data-contrast-mode="light-text"] .lg-tilt-sheet,
+  html[data-contrast-mode="light-text"] .lg-sub-sheet {
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.02) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  html[data-contrast-mode="dark-text"] .lg-tilt-sheet,
+  html[data-contrast-mode="dark-text"] .lg-sub-sheet {
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.12) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.52);
+  }
+
+  /* Hero temperature gradient & small chips harmonized across all 4 sky scenes & worst-case contrast modes */
+  html[data-contrast-mode="dark-text"] .sky-temp-grad {
+    background: linear-gradient(180deg, #10243e 0%, #3d6b99 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  html[data-sky-scene="morning"][data-contrast-mode="light-text"] .sky-temp-grad,
+  html[data-sky-scene="afternoon"] .sky-temp-grad {
+    background: linear-gradient(180deg, #ffffff 0%, #cfe8ff 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  html[data-sky-scene="evening"] .sky-temp-grad {
+    background: linear-gradient(180deg, #fff6ea 0%, #ffc492 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  html[data-sky-scene="night"] .sky-temp-grad {
+    background: linear-gradient(180deg, #ffffff 0%, #a9ceff 68%, #b3baff 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  html[data-contrast-mode="light-text"] .lg-hero-save-btn {
+    border-color: rgba(255, 255, 255, 0.32);
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  html[data-contrast-mode="dark-text"] .lg-hero-save-btn {
+    border-color: rgba(16, 36, 62, 0.16);
+    background: rgba(255, 255, 255, 0.52);
+    color: #10243e;
+  }
+
+  html[data-contrast-mode="light-text"] .lg-row-current {
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-top: 1px solid rgba(255, 255, 255, 0.55);
+  }
+
+  html[data-contrast-mode="dark-text"] .lg-row-current {
+    background: rgba(255, 255, 255, 0.52);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    box-shadow: 0 8px 20px -12px rgba(16, 36, 62, 0.16);
+  }
+
+  html[data-contrast-mode="light-text"] .lg-change-pill {
+    border-color: rgba(255, 255, 255, 0.36);
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+  }
+
+  html[data-contrast-mode="dark-text"] .lg-change-pill {
+    border-color: rgba(16, 36, 62, 0.18);
+    background: rgba(255, 255, 255, 0.58);
+    color: #10243e;
+  }
+
+
+
+/* === 6-bug live-testing fixes === */
+/* Thin translucent scrollbars in modals/drawers */
+.sky-modal-scroll{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.28) transparent}
+.sky-modal-scroll::-webkit-scrollbar{width:6px;height:6px}
+.sky-modal-scroll::-webkit-scrollbar-track{background:transparent}
+.sky-modal-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.28);border-radius:999px}
+html[data-contrast-mode="dark-text"] .sky-modal-scroll{scrollbar-color:rgba(16,36,62,.28) transparent}
+html[data-contrast-mode="dark-text"] .sky-modal-scroll::-webkit-scrollbar-thumb{background:rgba(16,36,62,.28)}
+/* Active dark-bg buttons keep white text in morning/dark-text */
+html[data-contrast-mode="dark-text"] :is(button,[role="button"])[aria-pressed="true"]:is(.bg-\[\#6D4AFF\],.bg-slate-900,.dark\:bg-\[\#1C2338\]),
+html[data-contrast-mode="dark-text"] :is(.bg-\[\#6D4AFF\],.bg-slate-900){color:#fff !important}
+html[data-contrast-mode="dark-text"] :is(.bg-\[\#6D4AFF\],.bg-slate-900) *{color:#fff !important}
+/* Compare/Saved headers outside glass cards */
+html[data-contrast-mode="dark-text"] section[aria-label="Compare cities"] h1,
+html[data-contrast-mode="dark-text"] section[aria-label="Saved favorite cities"] h1{color:#10243e !important}
+html[data-contrast-mode="dark-text"] section[aria-label="Compare cities"]>div:first-child p,
+html[data-contrast-mode="dark-text"] section[aria-label="Saved favorite cities"]>div:first-child p{color:rgba(16,36,62,.78) !important}
+html[data-contrast-mode="light-text"] section[aria-label="Compare cities"] h1,
+html[data-contrast-mode="light-text"] section[aria-label="Saved favorite cities"] h1{color:#fff !important;text-shadow:0 1px 8px rgba(6,24,62,.38)}
+/* Inputs */
+html[data-contrast-mode="dark-text"] input{background:rgba(255,255,255,.48) !important;color:#10243e !important;border-color:rgba(255,255,255,.62) !important;backdrop-filter:blur(20px) saturate(150%)}
+html[data-contrast-mode="dark-text"] input::placeholder{color:rgba(16,36,62,.58) !important}
+html[data-contrast-mode="light-text"] input{background:rgba(8,18,40,.34) !important;color:#fff !important;border-color:rgba(255,255,255,.24) !important;backdrop-filter:blur(20px) saturate(155%)}
+html[data-contrast-mode="light-text"] input::placeholder{color:rgba(255,255,255,.66) !important}
+/* Hero temp solid white light-text */
+html[data-contrast-mode="light-text"] .sky-temp-grad{background:none !important;-webkit-background-clip:initial;background-clip:initial;color:#fff !important;font-weight:300;text-shadow:0 2px 18px rgba(6,24,62,.35)}
+/* Notice strip + footer glass */
+.sky-notice-strip{backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%)}
+html[data-contrast-mode="light-text"] .sky-notice-strip{background:linear-gradient(135deg,rgba(12,22,46,.52),rgba(8,14,32,.40));border:1px solid rgba(255,255,255,.24);color:#fff}
+html[data-contrast-mode="dark-text"] .sky-notice-strip{background:rgba(255,255,255,.48);border:1px solid rgba(255,255,255,.62);color:#10243e}
+.sky-footer-glass{backdrop-filter:blur(26px) saturate(165%);-webkit-backdrop-filter:blur(26px) saturate(165%)}
+html[data-contrast-mode="light-text"] .sky-footer-glass{background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(255,255,255,.03));border-top:1px solid rgba(255,255,255,.22)}
+html[data-contrast-mode="dark-text"] .sky-footer-glass{background:rgba(255,255,255,.34);border-top:1px solid rgba(255,255,255,.55)}
+html[data-contrast-mode="dark-text"] [role="dialog"] [role="group"] [aria-pressed="true"],
+html[data-contrast-mode="dark-text"] .liquid-glass [role="group"] [aria-pressed="true"].bg-white{background:#10243e !important;color:#fff !important}
+html[data-contrast-mode] input{background:transparent !important;backdrop-filter:none}
+html[data-contrast-mode="dark-text"] .liquid-glass-search{background:rgba(255,255,255,.48) !important;border:1px solid rgba(255,255,255,.62);backdrop-filter:blur(20px) saturate(150%)}
+html[data-contrast-mode="light-text"] .liquid-glass-search{background:rgba(8,18,40,.34) !important;border:1px solid rgba(255,255,255,.24);backdrop-filter:blur(20px) saturate(155%)}
+
+@keyframes sky-sun-rotate{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.sky-sun-rotate{animation:sky-sun-rotate 36s linear infinite;will-change:transform}
+@keyframes sky-moon-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.sky-moon-float{animation:sky-moon-float 6s ease-in-out infinite;will-change:transform}
+@media (prefers-reduced-motion:reduce){.sky-sun-rotate,.sky-moon-float{animation:none!important}}
+.reduce-motion .sky-sun-rotate,.reduce-motion .sky-moon-float{animation:none!important}
+@media (max-width:480px){.sky-main-scroll{padding-bottom:96px}}
+
+/* === Restore translucent sky glass (solid-blue regression fix) ===
+   Root cause: opaque html/body gradient painted over the fixed sky-photo
+   backdrop (z-index:-1), so translucent cards sat on flat blue.
+   Page background is transparent again; backdrop container carries its
+   own scene fallback gradient. Afternoon/card navy tints lightened so
+   the sky photo shows through; white text kept readable via shadow. */
+html,body,#root{background:transparent!important;background-color:transparent!important}
+html[data-sky-scene="afternoon"][data-contrast-mode="light-text"] :is(.liquid-glass-hero,.lg-panel-glass,.lg-nav-pill){
+ background:linear-gradient(135deg,rgba(255,255,255,.20) 0%,rgba(255,255,255,.06) 45%,rgba(140,190,255,.10) 100%),linear-gradient(135deg,rgba(14,42,98,.17) 0%,rgba(10,34,82,.09) 100%)!important;
+ -webkit-backdrop-filter:blur(26px) saturate(165%)!important;backdrop-filter:blur(26px) saturate(165%)!important;
+ border:1px solid rgba(255,255,255,.34)!important;border-top:1px solid rgba(255,255,255,.64)!important;
+ color:#fff!important;text-shadow:0 1px 8px rgba(6,24,62,.38)}
+html[data-sky-scene="afternoon"][data-contrast-mode="light-text"] .lg-controls-pill{
+ background:linear-gradient(135deg,rgba(255,255,255,.18),rgba(255,255,255,.05)),linear-gradient(135deg,rgba(10,34,82,.32) 0%,rgba(8,26,68,.22) 100%)!important;
+ border:1px solid rgba(255,255,255,.38)!important}
+/* Scrolled/main cards: familiar translucent glass, not solid navy */
+html[data-contrast-mode="light-text"] :is(.liquid-glass,.liquid-glass-focal){
+ background:linear-gradient(135deg,rgba(255,255,255,.18) 0%,rgba(255,255,255,.05) 45%,rgba(140,190,255,.09) 100%),linear-gradient(135deg,rgba(14,38,88,.27) 0%,rgba(10,28,68,.17) 100%)!important;
+ -webkit-backdrop-filter:blur(24px) saturate(160%)!important;backdrop-filter:blur(24px) saturate(160%)!important;
+ border:1px solid rgba(255,255,255,.26)!important;border-top:1px solid rgba(255,255,255,.50)!important;
+ color:#fff!important;text-shadow:0 1px 8px rgba(6,24,62,.32)}
+/* Alert banner + other liquid-glass-bar surfaces: same glass, never solid black/navy */
+html[data-contrast-mode="light-text"] .liquid-glass-bar{
+ background:linear-gradient(135deg,rgba(255,255,255,.20) 0%,rgba(255,255,255,.06) 45%,rgba(255,196,120,.10) 100%),linear-gradient(135deg,rgba(16,38,84,.30) 0%,rgba(10,28,68,.20) 100%)!important;
+ -webkit-backdrop-filter:blur(24px) saturate(160%)!important;backdrop-filter:blur(24px) saturate(160%)!important;
+ box-shadow:0 18px 42px -16px rgba(0,16,48,.40),inset 0 1px 0 rgba(255,255,255,.42)!important;
+ color:#fff!important;text-shadow:0 1px 8px rgba(6,24,62,.34)}
+html[data-contrast-mode="dark-text"] .liquid-glass-bar{
+ background:linear-gradient(135deg,rgba(255,255,255,.55),rgba(255,255,255,.30))!important;
+ -webkit-backdrop-filter:blur(24px) saturate(150%)!important;backdrop-filter:blur(24px) saturate(150%)!important;
+ color:#10243e!important;text-shadow:none}
+html[data-sky-scene="afternoon"] .liquid-glass-sub{background:rgba(10,40,100,.16)!important}
+
+/* === CLEAR Apple Liquid Glass everywhere — NO blue/navy tint overlay ===
+   Neutral clear glass only: white sheen + tiny neutral black/white scrim
+   for readability. Sky photo/scene shows through every surface. */
+html[data-contrast-mode="light-text"] :is(.liquid-glass,.liquid-glass-focal,.liquid-glass-hero,.lg-panel-glass,.lg-nav-pill,.lg-controls-pill,.liquid-glass-bar,.sky3d-glass,.lg-ask-ai-pill,.sky-footer-glass,.sky-notice-strip){
+ background:linear-gradient(135deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.05) 45%,rgba(255,255,255,.02) 100%),linear-gradient(135deg,rgba(0,0,0,.10),rgba(0,0,0,.04))!important;
+ -webkit-backdrop-filter:blur(26px) saturate(170%)!important;backdrop-filter:blur(26px) saturate(170%)!important;
+ border:1px solid rgba(255,255,255,.34)!important;border-top:1px solid rgba(255,255,255,.68)!important;
+ box-shadow:0 24px 48px -16px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.50),inset 0 -1px 0 rgba(255,255,255,.10)!important;
+ color:#fff!important;text-shadow:0 1px 10px rgba(0,0,0,.42)}
+html[data-contrast-mode="dark-text"] :is(.liquid-glass,.liquid-glass-focal,.liquid-glass-hero,.lg-panel-glass,.lg-nav-pill,.lg-controls-pill,.liquid-glass-bar,.sky-footer-glass,.sky-notice-strip,.lg-ask-ai-pill){
+ background:linear-gradient(135deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,.18) 50%,rgba(255,255,255,.08) 100%)!important;
+ -webkit-backdrop-filter:blur(26px) saturate(160%)!important;backdrop-filter:blur(26px) saturate(160%)!important;
+ border:1px solid rgba(255,255,255,.62)!important;border-top:1px solid rgba(255,255,255,.92)!important;
+ box-shadow:0 24px 48px -18px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.85)!important;
+ color:#10243e!important;text-shadow:none}
+/* Sub-cards / inner groups / inputs: clear glass too */
+html[data-contrast-mode="light-text"] :is(.liquid-glass-sub,.liquid-glass-search,.sky-chat-input){
+ background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.04)),linear-gradient(135deg,rgba(0,0,0,.12),rgba(0,0,0,.05))!important;
+ -webkit-backdrop-filter:blur(22px) saturate(165%)!important;backdrop-filter:blur(22px) saturate(165%)!important;
+ border:1px solid rgba(255,255,255,.30)!important;border-top-color:rgba(255,255,255,.58)!important;color:#fff!important}
+html[data-contrast-mode="dark-text"] :is(.liquid-glass-sub,.liquid-glass-search,.sky-chat-input){
+ background:linear-gradient(135deg,rgba(255,255,255,.50),rgba(255,255,255,.24))!important;
+ -webkit-backdrop-filter:blur(22px) saturate(155%)!important;backdrop-filter:blur(22px) saturate(155%)!important;
+ border:1px solid rgba(255,255,255,.66)!important;color:#10243e!important}
+html[data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is([role="group"],.liquid-glass-sub){
+ background:linear-gradient(135deg,rgba(255,255,255,.15),rgba(255,255,255,.04))!important;border:1px solid rgba(255,255,255,.28)!important}
+html[data-contrast-mode="dark-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is([role="group"],.liquid-glass-sub){
+ background:linear-gradient(135deg,rgba(255,255,255,.52),rgba(255,255,255,.26))!important;border:1px solid rgba(255,255,255,.68)!important}
+.sky-modal-scrim{background:rgba(0,0,0,.16)!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+/* Specificity lock: clear glass beats older scene-tinted rules */
+html[data-sky-scene][data-contrast-mode="light-text"] :is(.liquid-glass,.liquid-glass-focal,.liquid-glass-hero,.lg-panel-glass,.lg-nav-pill,.lg-controls-pill,.liquid-glass-bar,.sky3d-glass){
+ background:linear-gradient(135deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.05) 45%,rgba(255,255,255,.02) 100%),linear-gradient(135deg,rgba(0,0,0,.10),rgba(0,0,0,.04))!important}
+html[data-sky-scene][data-contrast-mode="light-text"] .liquid-glass-sub{background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.04)),linear-gradient(135deg,rgba(0,0,0,.12),rgba(0,0,0,.05))!important}
+
+/* === Odometer rolling digits (temperature unit toggle) === */
+.sky-odo{display:inline-flex;align-items:flex-start;line-height:1;font-variant-numeric:tabular-nums}
+.sky-odo-sign{display:inline-block;height:1em;line-height:1}
+.sky-odo-digit{display:inline-block;height:1em;overflow:hidden;line-height:1}
+.sky-odo-strip{display:flex;flex-direction:column;transition-property:transform;transition-timing-function:cubic-bezier(.22,1,.36,1);will-change:transform}
+.sky-odo-cell{display:block;height:1em;line-height:1;text-align:center}
+@media (prefers-reduced-motion:reduce){.sky-odo-strip{transition:none!important}}
+.reduce-motion .sky-odo-strip{transition:none!important}
+/* Specificity lock: frosted overlays beat clear main-card glass */
+html[data-sky-scene][data-contrast-mode="light-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer){
+ background:linear-gradient(135deg,rgba(255,255,255,.18) 0%,rgba(255,255,255,.08) 45%,rgba(255,255,255,.04) 100%),linear-gradient(145deg,rgba(20,20,25,.35),rgba(20,20,25,.35))!important}
+html[data-sky-scene][data-contrast-mode="dark-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer){
+ background:linear-gradient(135deg,rgba(255,255,255,.18),rgba(255,255,255,.18)),linear-gradient(145deg,rgba(255,255,255,.42),rgba(255,255,255,.30))!important}
+
+/* Stacking scale: backdrop 0 < content 10 < search 30 < sticky/header 40 < toast 190 < modal/drawer/scrim 200 */
+.sky-modal-layer{z-index:200!important}
+.sky-search-layer{z-index:30}
+
+/* === Search-glitch fixes ===
+   1) Hero temp clipped: background-clip:text on parent does not paint
+      transformed odometer digit strips in Chrome (digits cut/invisible).
+      Solid colour in dark-text too, like light-text already had. */
+html[data-contrast-mode="dark-text"] .sky-temp-grad{background:none!important;-webkit-background-clip:initial;background-clip:initial;color:#10243e!important;font-weight:300}
+.sky-odo{padding-inline:.03em}
+.sky-odo-digit{overflow:hidden;padding-inline:.015em;margin-inline:-.015em}
+
+/* === Consolidated overlay Liquid Glass (single source) ===
+   Dropdown: high-opacity frost (no background text bleed).
+   Modal/drawer: translucent frosted Liquid Glass.
+   Lime CTAs excluded from white-text/shadow rules (dark ink). */
+.sky-modal-scrim{background:rgba(0,0,0,.16)!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.sky-search-dropdown{isolation:isolate;z-index:100!important}
+.sky-search-dropdown :is(button){border-radius:14px}
+.sky-modal-glass{scroll-padding-bottom:2rem}
+html[data-sky-scene][data-contrast-mode="light-text"] .sky-search-dropdown{
+ background:linear-gradient(135deg,rgba(255,255,255,.12),rgba(255,255,255,.04)),linear-gradient(145deg,rgba(25,25,30,.92),rgba(25,25,30,.88))!important;
+ -webkit-backdrop-filter:blur(40px) saturate(170%)!important;backdrop-filter:blur(40px) saturate(170%)!important;
+ border:1px solid rgba(255,255,255,.38)!important;border-top:1px solid rgba(255,255,255,.74)!important;
+ box-shadow:0 28px 60px -16px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.55)!important;
+ color:#fff!important;text-shadow:0 1px 8px rgba(0,0,0,.55)}
+html[data-sky-scene][data-contrast-mode="dark-text"] .sky-search-dropdown{
+ background:linear-gradient(135deg,rgba(255,255,255,.99),rgba(255,255,255,.98))!important;
+ -webkit-backdrop-filter:blur(40px) saturate(150%)!important;backdrop-filter:blur(40px) saturate(150%)!important;
+ border:1px solid rgba(255,255,255,.78)!important;border-top:1px solid rgba(255,255,255,.98)!important;
+ box-shadow:0 28px 60px -18px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.92)!important;
+ color:#10243e!important;text-shadow:none}
+html[data-sky-scene][data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer){
+ background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05)),linear-gradient(145deg,rgba(20,24,34,.62),rgba(20,24,34,.62))!important;
+ -webkit-backdrop-filter:blur(36px) saturate(170%)!important;backdrop-filter:blur(36px) saturate(170%)!important;
+ border:1px solid rgba(255,255,255,.36)!important;border-top:1px solid rgba(255,255,255,.72)!important;
+ box-shadow:0 28px 60px -16px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.55)!important;
+ color:#fff!important;text-shadow:0 1px 8px rgba(0,0,0,.55)}
+html[data-sky-scene][data-contrast-mode="dark-text"] :is(.sky-modal-glass,.lg-chat-drawer){
+ background:linear-gradient(135deg,rgba(255,255,255,.78),rgba(255,255,255,.78))!important;
+ -webkit-backdrop-filter:blur(36px) saturate(160%)!important;backdrop-filter:blur(36px) saturate(160%)!important;
+ border:1px solid rgba(255,255,255,.72)!important;border-top:1px solid rgba(255,255,255,.96)!important;
+ box-shadow:0 28px 60px -18px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.92)!important;
+ color:#10243e!important;text-shadow:none}
+/* Contrast locks; lime CTAs (.bg-[#C8F560] / .dark:bg-[#C8F560]) excluded */
+html[data-contrast-mode="light-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(button,a,input,textarea,select):not(.bg-\[\#C8F560\]):not(.dark\:bg-\[\#C8F560\]){color:#fff}
+html[data-contrast-mode="light-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(button,a):not(.bg-\[\#C8F560\]):not(.dark\:bg-\[\#C8F560\]):is(:hover,:focus-visible){color:#fff!important;background-color:rgba(255,255,255,.16)}
+html[data-contrast-mode="light-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(p,span,li,div,button,a,input,textarea,label):not(.bg-\[\#C8F560\]):not(.dark\:bg-\[\#C8F560\]){text-shadow:0 1px 6px rgba(0,0,0,.45)}
+html[data-contrast-mode="dark-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(button,a,input,textarea,select){color:#10243e}
+html[data-contrast-mode="dark-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(button,a):is(:hover,:focus-visible){color:#10243e!important;background-color:rgba(255,255,255,.55)}
+html[data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer) [role="group"] [aria-pressed="true"]{background:rgba(255,255,255,.26)!important;color:#fff!important}
+html[data-contrast-mode="dark-text"] :is(.sky-modal-glass,.lg-chat-drawer) [role="group"] [aria-pressed="true"]{background:#10243e!important;color:#fff!important}
+html[data-contrast-mode="light-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(input,textarea)::placeholder{color:rgba(255,255,255,.78)!important;opacity:1}
+html[data-contrast-mode="dark-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(input,textarea)::placeholder{color:rgba(16,36,62,.72)!important;opacity:1}
+html[data-contrast-mode] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :focus-visible{outline:2px solid rgba(184,161,255,.95);outline-offset:2px}
+/* Inner groups/sub-cards + Ask AI composer/input glass */
+html[data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is([role="group"],.liquid-glass-sub){background:linear-gradient(135deg,rgba(255,255,255,.15),rgba(255,255,255,.04))!important;border:1px solid rgba(255,255,255,.28)!important}
+html[data-contrast-mode="dark-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is([role="group"],.liquid-glass-sub){background:linear-gradient(135deg,rgba(255,255,255,.52),rgba(255,255,255,.26))!important;border:1px solid rgba(255,255,255,.68)!important}
+.sky-chat-composer{background:transparent!important}
+html[data-contrast-mode="light-text"] .sky-chat-input{background:linear-gradient(135deg,rgba(255,255,255,.18),rgba(255,255,255,.06))!important;border:1px solid rgba(255,255,255,.34)!important;border-top-color:rgba(255,255,255,.55)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.40)}
+html[data-contrast-mode="dark-text"] .sky-chat-input{background:linear-gradient(135deg,rgba(255,255,255,.65),rgba(255,255,255,.40))!important;border:1px solid rgba(255,255,255,.70)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.85)}
+/* Lime CTA / user bubble: crisp dark ink, zero shadow, always */
+html[data-contrast-mode="light-text"] :is(button,.sky-modal-glass,.lg-chat-drawer) :is(.bg-\[\#C8F560\],.dark\:bg-\[\#C8F560\]),
+html[data-contrast-mode="light-text"] :is(.bg-\[\#C8F560\],.dark\:bg-\[\#C8F560\]){color:#080B13!important;text-shadow:none!important}
+html[data-contrast-mode="light-text"] :is(.bg-\[\#C8F560\],.dark\:bg-\[\#C8F560\]) *{color:#080B13!important;text-shadow:none!important}
+/* Ask AI pill morning: dark ink/icon/dot over bright sky */
+html[data-contrast-mode="dark-text"] .lg-ask-ai-pill{color:#10243e!important;text-shadow:none!important}
+html[data-contrast-mode="dark-text"] .lg-ask-ai-pill :is(svg,span){color:#10243e!important}
