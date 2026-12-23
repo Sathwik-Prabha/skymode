@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#080B13" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F5F7FB" media="(prefers-color-scheme: light)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SKYMODE" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>SKYMODE — Live Atmospheric Weather</title>
+    <meta
+      name="description"
+      content="Next-generation responsive weather experience with real-time forecasts, air quality insights, outfit guidance, and city comparison powered by Open-Meteo."
+    />
+    <meta property="og:title" content="SKYMODE — Live Atmospheric Weather" />
+    <meta
+      property="og:description"
+      content="Real-time weather forecasts, air quality insights, best outdoor windows, and side-by-side city comparison."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:image" content="https://raw.githubusercontent.com/Sathwik-Prabha/skymode/main/docs/dashboard.jpg" />
+    <meta name="twitter:image" content="https://raw.githubusercontent.com/Sathwik-Prabha/skymode/main/docs/dashboard.jpg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('skymode_preferences');
+          if (raw) {
+            var prefs = JSON.parse(raw);
+            if (prefs && prefs.theme === 'light') {
+              document.documentElement.classList.remove('dark');
+            } else if (prefs && prefs.theme === 'dark') {
+              document.documentElement.classList.add('dark');
+            }
+          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+            document.documentElement.classList.remove('dark');
+          } else {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F5F7FB] text-[#0E1320] dark:bg-[#080B13] dark:text-[#F5F3EF] antialiased selection:bg-[#B8A1FF]/30 selection:text-current">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

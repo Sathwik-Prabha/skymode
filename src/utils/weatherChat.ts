@@ -1,0 +1,326 @@
+import type {
+  AlertFeedStatus,
+  GeoLocation,
+  UserPreferences,
+  WeatherBundle,
+  WeatherChatMode,
+  WeatherChatRole,
+} from '../types/weather.ts';
+import {
+  classifyAqi,
+  formatPressure,
+  formatTemp,
+  formatVisibility,
+  formatWind,
+  getWeatherCondition,
+} from './weather.ts';
+
+export const CHAT_MODEL_ID = 'gemini-4-hydrogen' as const;
+
+export const MAX_CHAT_MESSAGE_CHARS = 2000;
+export const MAX_CHAT_HISTORY_TURNS = 20;
+export const MAX_WEATHER_CONTEXT_CHARS = 6000;
+
+export interface SanitizedChatTurn {
+  role: WeatherChatRole;
+  text: string;
+}
+
+export interface SafeInlineRun {
+  text: string;
+  bold: boolean;
+}
+
+export type SafeMarkdownBlock =
+  | { type: 'paragraph'; runs: SafeInlineRun[] }
+  | { type: 'list'; items: SafeInlineRun[][] };
+
+/**
+ * Strictly maps a client chat speed mode onto an allowlisted Gemini model ID.
+ */
+export function resolveChatModel(_mode?: unknown): 'gemini-4-hydrogen' {
+  return CHAT_MODEL_ID;
+}
+
+/**
+ * Maps client response speed mode to a valid Gemini 4 thinking level.
+ */
+export function resolveChatThinkingLevel(mode: unknown): 'LOW' | 'MEDIUM' {
+  return mode === 'fast' ? 'LOW' : 'MEDIUM';
+}
+
+/**
+ * Sanitizes, bounds, and normalizes multi-turn chat history before passing to Gemini `ai.chats.create`.
+ * Guarantees leading user turn, strictly alternating user/model turns, and bounded text lengths.
+ */
+export function sanitizeChatHistory(raw: unknown): SanitizedChatTurn[] {
+  if (!Array.isArray(raw)) return [];
+
+  const filtered: SanitizedChatTurn[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const role = obj.role === 'user' || obj.role === 'model' ? obj.role : null;
+    const text = typeof obj.text === 'string' ? obj.text.trim() : '';
+    if (!role || !text) continue;
+    filtered.push({
+      role,
+      text: text.slice(0, MAX_CHAT_MESSAGE_CHARS),
+    });
+  }
+
+  // Keep only the most recent bounded turns
+  const recent = filtered.slice(-MAX_CHAT_HISTORY_TURNS);
+
+  // Merge consecutive same-role entries and ensure history starts with a user turn and ends on a model turn
+  const normalized: SanitizedChatTurn[] = [];
+  for (const turn of recent) {
+    if (normalized.length === 0) {
+      if (turn.role !== 'user') continue;
+      normalized.push(turn);
+      continue;
+    }
+    const prev = normalized[normalized.length - 1];
+    if (prev.role === turn.role) {
+      prev.text = `${prev.text}\n${turn.text}`.slice(0, MAX_CHAT_MESSAGE_CHARS);
+    } else {
+      normalized.push(turn);
+    }
+  }
+
+  // `sendMessageStream` will send the new user message next, so history should end with a model turn
+  while (normalized.length > 0 && normalized[normalized.length - 1].role !== 'model') {
+    normalized.pop();
+  }
+
+  return normalized;
+}
+
+/**
+ * Serializes live SKYMODE weather telemetry, alerts, and saved locations into a compact
+ * context string for grounding Gemini responses in real current conditions.
+ */
+export function buildWeatherContextSummary(
+  bundle: WeatherBundle | null,
+  alertStatus: AlertFeedStatus | null,
+  favorites: GeoLocation[],
+  prefs: Pick<UserPreferences, 'tempUnit' | 'windUnit' | 'pressureUnit' | 'distanceUnit' | 'aqiScale'>
+): string {
+  const lines: string[] = [];
+
+  lines.push(
+    `User unit preferences: Temperature=${prefs.tempUnit === 'F' ? '°F' : '°C'}, Wind=${prefs.windUnit}, Pressure=${prefs.pressureUnit}, Visibility=${prefs.distanceUnit}, AQI scale=${prefs.aqiScale.toUpperCase()}.`
+  );
+
+  if (favorites.length > 0) {
+    lines.push(
+      `Saved locations (${favorites.length}): ${favorites
+        .slice(0, 12)
+        .map((c) => `${c.name}${c.country ? `, ${c.country}` : ''}`)
+        .join('; ')}.`
+    );
+  }
+
+  if (!bundle) {
+    lines.push('Current dashboard location: Loading live forecast data.');
+    return lines.join('\n').slice(0, MAX_WEATHER_CONTEXT_CHARS);
+  }
+
+  const cond = getWeatherCondition(bundle.current.weatherCode, bundle.current.isDay);
+  const today = bundle.daily[0];
+  const aqiValue =
+    prefs.aqiScale === 'eu' ? bundle.airQuality.europeanAqi : bundle.airQuality.usAqi;
+  const aqiCat = classifyAqi(aqiValue, prefs.aqiScale);
+
+  lines.push(
+    `Active city: ${bundle.location.name}${bundle.location.admin1 ? `, ${bundle.location.admin1}` : ''}, ${bundle.location.country} (Timezone: ${bundle.timezone}, Local time: ${bundle.current.time}).`
+  );
+
+  lines.push(
+    `Current conditions: ${cond.label}, Temp ${formatTemp(bundle.current.temperatureC, prefs.tempUnit)}, Feels like ${formatTemp(bundle.current.apparentTemperatureC, prefs.tempUnit)}, Humidity ${bundle.current.relativeHumidity ?? 'N/A'}%, Wind ${formatWind(bundle.current.windSpeedKmh, prefs.windUnit)}${bundle.current.windGustsKmh !== null ? ` (gusts ${formatWind(bundle.current.windGustsKmh, prefs.windUnit)})` : ''}, Rain chance ${bundle.current.precipitationProbability ?? 'N/A'}%, Precip ${bundle.current.precipitationMm ?? 0} mm, UV ${bundle.current.uvIndex ?? 'N/A'}, Pressure ${formatPressure(bundle.current.pressureMslHpa, prefs.pressureUnit)}, Visibility ${formatVisibility(bundle.current.visibilityMeters, prefs.distanceUnit)}, Cloud cover ${bundle.current.cloudCoverPct ?? 'N/A'}%.`
+  );
+
+  if (today) {
+    lines.push(
+      `Today's range: High ${formatTemp(today.tempMaxC, prefs.tempUnit)}, Low ${formatTemp(today.tempMinC, prefs.tempUnit)}, Max rain prob ${today.precipitationProbabilityMax ?? 'N/A'}%, Total rain ${today.precipitationSumMm ?? 0} mm, Max UV ${today.uvIndexMax ?? 'N/A'}, Sunrise ${today.sunrise ?? 'N/A'}, Sunset ${today.sunset ?? 'N/A'}.`
+    );
+  }
+
+  if (bundle.airQuality.available) {
+    lines.push(
+      `Air Quality (${aqiCat.scaleName}): ${aqiValue ?? 'N/A'} (${aqiCat.label}) — PM2.5: ${bundle.airQuality.pm25 ?? 'N/A'} µg/m³, PM10: ${bundle.airQuality.pm10 ?? 'N/A'} µg/m³, Ozone: ${bundle.airQuality.ozone ?? 'N/A'} µg/m³, NO2: ${bundle.airQuality.nitrogenDioxide ?? 'N/A'} µg/m³.`
+    );
+  }
+
+  // Active weather alerts & advisories
+  const alerts = alertStatus?.alerts ?? [];
+  if (alerts.length > 0) {
+    lines.push(`Active weather alerts & advisories (${alerts.length}):`);
+    for (const alert of alerts.slice(0, 6)) {
+      const src = alert.source === 'nws' ? 'Official NOAA/NWS' : 'Open-Meteo forecast advisory';
+      lines.push(
+        `- [${alert.severity.toUpperCase()} | ${src}] ${alert.event}: ${alert.headline}${alert.windowLabel ? ` (${alert.windowLabel})` : ''}${alert.expires ? ` (Expires: ${alert.expires})` : ''}. ${alert.description.slice(0, 260)}${alert.instruction ? ` Guidance: ${alert.instruction.slice(0, 180)}` : ''}`
+      );
+    }
+  } else {
+    lines.push(
+      `Active weather alerts: None active (${alertStatus?.note ?? 'NOAA/NWS & Open-Meteo monitor clear'}).`
+    );
+  }
+
+  // Next 12 hours snapshot
+  const nextHours = bundle.hourly.slice(0, 12);
+  if (nextHours.length > 0) {
+    const compactHours = nextHours
+      .filter((_, idx) => idx % 2 === 0)
+      .map((h) => {
+        const hh = h.time.slice(11, 16) || h.time;
+        const hc = getWeatherCondition(h.weatherCode, h.isDay);
+        return `${hh} ${formatTemp(h.temperatureC, prefs.tempUnit)} ${hc.shortLabel} (${h.precipitationProbability ?? 0}% rain)`;
+      })
+      .join(' | ');
+    lines.push(`Next 12h highlights: ${compactHours}.`);
+  }
+
+  // Next 5 days outlook
+  const nextDays = bundle.daily.slice(0, 5);
+  if (nextDays.length > 0) {
+    const compactDays = nextDays
+      .map((d) => {
+        const dc = getWeatherCondition(d.weatherCode, true);
+        return `${d.date}: ${dc.shortLabel} ${formatTemp(d.tempMinC, prefs.tempUnit)}–${formatTemp(d.tempMaxC, prefs.tempUnit)} (${d.precipitationProbabilityMax ?? 0}% rain)`;
+      })
+      .join(' | ');
+    lines.push(`5-day outlook: ${compactDays}.`);
+  }
+
+  return lines.join('\n').slice(0, MAX_WEATHER_CONTEXT_CHARS);
+}
+
+/**
+ * Constructs the SKYMODE Weather & Alerts specialist system instruction.
+ */
+export function buildWeatherSystemInstruction(weatherContext: string): string {
+  const safeContext = weatherContext.trim().slice(0, MAX_WEATHER_CONTEXT_CHARS);
+  return [
+    'You are SKYMODE Weather Assistant, a concise, accurate, and practical meteorology and weather-safety advisor.',
+    'Role & guidelines:',
+    '- Answer questions about current weather, hourly/7-day forecasts, severe weather alerts, air quality, UV safety, clothing/layering, travel timing, and outdoor planning.',
+    '- Ground your answers strictly in the live SKYMODE telemetry provided below whenever the user asks about the active city. Always match the user\'s preferred temperature, wind, pressure, visibility, and AQI units.',
+    '- When explaining weather alerts or advisories, clearly distinguish between official government warnings (NOAA/NWS) and model-derived forecast advisories (Open-Meteo), summarize timing and severity, and give clear, actionable safety precautions.',
+    '- Never invent live measurements for cities or dates not present in the telemetry. If the user asks about a different city not in the live snapshot, explain that you can give general meteorological guidance or they can switch to that city in SKYMODE for live readings.',
+    '- Keep responses focused, well-structured, and scannable (short paragraphs or brief bullet points, typically under 180 words unless the user asks for a detailed breakdown).',
+    safeContext ? `\nLIVE SKYMODE TELEMETRY SNAPSHOT:\n${safeContext}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * Generates contextual starter prompts tailored to the active city and any live weather alerts.
+ */
+export function buildStarterPrompts(
+  bundle: WeatherBundle | null,
+  alertStatus: AlertFeedStatus | null
+): string[] {
+  const city = bundle?.location.name ?? 'this location';
+  const activeAlerts = alertStatus?.alerts ?? [];
+
+  if (activeAlerts.length > 0) {
+    const topAlert = activeAlerts[0];
+    return [
+      `Explain the ${topAlert.event} alert in ${city} and what precautions to take.`,
+      `When is the safest window to be outside in ${city} today?`,
+      `What should I wear and pack for ${city} over the next 12 hours?`,
+      `How is the air quality and visibility affecting outdoor plans in ${city}?`,
+    ];
+  }
+
+  return [
+    `Are there any weather alerts, wind gusts, or hazards to watch for in ${city}?`,
+    `What is the best time to go outside in ${city} today?`,
+    `Do I need an umbrella or extra layers in ${city} over the next 12 hours?`,
+    `Summarize the air quality, UV index, and 5-day trend for ${city}.`,
+  ];
+}
+
+/**
+ * Parses inline **bold** segments into safe React-renderable runs without HTML injection.
+ */
+function parseInlineBold(line: string): SafeInlineRun[] {
+  const runs: SafeInlineRun[] = [];
+  const regex = /\*\*([^*]+)\*\*/g;
+  let lastIdx = 0;
+  let match: RegExpExecArray | null = regex.exec(line);
+
+  while (match !== null) {
+    if (match.index > lastIdx) {
+      runs.push({ text: line.slice(lastIdx, match.index), bold: false });
+    }
+    if (match[1]) {
+      runs.push({ text: match[1], bold: true });
+    }
+    lastIdx = match.index + match[0].length;
+    match = regex.exec(line);
+  }
+
+  if (lastIdx < line.length) {
+    runs.push({ text: line.slice(lastIdx), bold: false });
+  }
+
+  return runs.length > 0 ? runs : [{ text: line, bold: false }];
+}
+
+/**
+ * Converts assistant text into safe paragraph and bullet-list blocks for React JSX rendering.
+ */
+export function parseSafeMarkdownBlocks(text: string): SafeMarkdownBlock[] {
+  const normalized = text.replace(/\r\n/g, '\n').trim();
+  if (!normalized) return [];
+
+  const blocks: SafeMarkdownBlock[] = [];
+  const lines = normalized.split('\n');
+  let paragraphLines: string[] = [];
+  let listItems: SafeInlineRun[][] = [];
+
+  const flushParagraph = () => {
+    if (paragraphLines.length === 0) return;
+    blocks.push({
+      type: 'paragraph',
+      runs: parseInlineBold(paragraphLines.join(' ').trim()),
+    });
+    paragraphLines = [];
+  };
+
+  const flushList = () => {
+    if (listItems.length === 0) return;
+    blocks.push({ type: 'list', items: listItems });
+    listItems = [];
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushParagraph();
+      flushList();
+      continue;
+    }
+
+    const bulletMatch = /^(?:[-*•]|\d+\.)\s+(.+)$/.exec(trimmed);
+    if (bulletMatch) {
+      flushParagraph();
+      listItems.push(parseInlineBold(bulletMatch[1].trim()));
+      continue;
+    }
+
+    // Strip leading markdown heading hashes gracefully
+    const headingClean = trimmed.replace(/^#{1,4}\s+/, '');
+    flushList();
+    paragraphLines.push(headingClean);
+  }
+
+  flushParagraph();
+  flushList();
+
+  return blocks;
+}

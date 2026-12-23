@@ -1,0 +1,168 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AlertFeedStatus, GeoLocation, WeatherBundle } from '../types/weather';
+import { fetchWeatherAndAqi, readCachedWeather } from '../services/openMeteo';
+import { fetchWeatherAlerts } from '../services/alerts';
+
+const AUTO_REFRESH_MS = 10 * 60 * 1000; // 10 minutes
+const ALERT_POLL_MS = 5 * 60 * 1000; // 5 minutes
+
+export interface UseWeatherResult {
+  bundle: WeatherBundle | null;
+  alertStatus: AlertFeedStatus | null;
+  alertsLoading: boolean;
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+  usingOfflineCache: boolean;
+  refreshWeather: (forceRefresh?: boolean) => Promise<void>;
+  refreshAlerts: (forceRefresh?: boolean) => Promise<void>;
+}
+
+export function useWeather(location: GeoLocation): UseWeatherResult {
+  const [bundle, setBundle] = useState<WeatherBundle | null>(null);
+  const [alertStatus, setAlertStatus] = useState<AlertFeedStatus | null>(null);
+  const [alertsLoading, setAlertsLoading] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [usingOfflineCache, setUsingOfflineCache] = useState<boolean>(false);
+
+  const fetchControllerRef = useRef<AbortController | null>(null);
+  const alertsControllerRef = useRef<AbortController | null>(null);
+  const bundleRef = useRef<WeatherBundle | null>(null);
+  bundleRef.current = bundle;
+
+  const loadAlerts = useCallback(
+    async (loc: GeoLocation, currentBundle: WeatherBundle, forceRefresh = false) => {
+      alertsControllerRef.current?.abort();
+      const controller = new AbortController();
+      alertsControllerRef.current = controller;
+      setAlertsLoading(true);
+      try {
+        const status = await fetchWeatherAlerts(loc, currentBundle, {
+          forceRefresh,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setAlertStatus(status);
+          setAlertsLoading(false);
+        }
+      } catch (err) {
+        if ((err as Error)?.name !== 'AbortError') {
+          setAlertsLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  const loadWeather = useCallback(
+    async (loc: GeoLocation, forceRefresh = false) => {
+      fetchControllerRef.current?.abort();
+      alertsControllerRef.current?.abort();
+      const controller = new AbortController();
+      fetchControllerRef.current = controller;
+
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+        setAlertStatus(null);
+      }
+      setError(null);
+
+      try {
+        const result = await fetchWeatherAndAqi(loc, {
+          forceRefresh,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setBundle(result);
+          setUsingOfflineCache(Boolean(result.fromCache && typeof navigator !== 'undefined' && !navigator.onLine));
+          setLoading(false);
+          setRefreshing(false);
+          void loadAlerts(loc, result, forceRefresh);
+        }
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+        // Graceful offline fallback: serve cached forecast if present instead of wiping the dashboard
+        const cached = readCachedWeather(loc);
+        if (cached) {
+          setBundle({ ...cached, fromCache: true });
+          setUsingOfflineCache(true);
+          setError(null);
+          setLoading(false);
+          setRefreshing(false);
+          return;
+        }
+        setBundle(null);
+        setAlertStatus(null);
+        setUsingOfflineCache(false);
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Could not reach Open-Meteo weather servers. Please try again.'
+        );
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [loadAlerts]
+  );
+
+  useEffect(() => {
+    void loadWeather(location, false);
+    return () => {
+      fetchControllerRef.current?.abort();
+      alertsControllerRef.current?.abort();
+    };
+  }, [location, loadWeather]);
+
+  // Auto-refresh full forecast every 10 minutes while visible
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        void loadWeather(location, true);
+      }
+    }, AUTO_REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, [location, loadWeather]);
+
+  // Poll alerts every 5 minutes while visible
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && bundleRef.current && navigator.onLine) {
+        void loadAlerts(location, bundleRef.current, true);
+      }
+    }, ALERT_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [location, loadAlerts]);
+
+  const refreshWeather = useCallback(
+    async (forceRefresh = true) => {
+      await loadWeather(location, forceRefresh);
+    },
+    [location, loadWeather]
+  );
+
+  const refreshAlerts = useCallback(
+    async (forceRefresh = true) => {
+      if (bundleRef.current) {
+        await loadAlerts(location, bundleRef.current, forceRefresh);
+      }
+    },
+    [location, loadAlerts]
+  );
+
+  return {
+    bundle,
+    alertStatus,
+    alertsLoading,
+    loading,
+    refreshing,
+    error,
+    usingOfflineCache,
+    refreshWeather,
+    refreshAlerts,
+  };
+}

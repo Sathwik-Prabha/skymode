@@ -1,0 +1,144 @@
+import type { WeatherChatMessage, WeatherChatMode } from '../types/weather';
+
+export interface StreamWeatherChatParams {
+  message: string;
+  history: WeatherChatMessage[];
+  mode: WeatherChatMode;
+  weatherContext: string;
+  signal?: AbortSignal;
+  onToken: (delta: string) => void;
+}
+
+export interface StreamWeatherChatResult {
+  fullText: string;
+  model: string;
+}
+
+/**
+ * Streams a multi-turn weather assistant response from the server-side Gemini endpoint (`/api/weather-chat`).
+ * Never imports `@google/genai` or handles API keys on the client.
+ */
+export async function streamWeatherChat({
+  message,
+  history,
+  mode,
+  weatherContext,
+  signal,
+  onToken,
+}: StreamWeatherChatParams): Promise<StreamWeatherChatResult> {
+  const payloadHistory = history
+    .filter((m) => !m.error && m.text.trim().length > 0)
+    .map((m) => ({ role: m.role, text: m.text }));
+
+  const apiBase = ((import.meta as any).env?.VITE_WEATHER_API_URL ?? '').trim().replace(/\/+$/, '');
+  const res = await fetch(apiBase ? `${apiBase}/api/weather-chat` : '/api/weather-chat', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify({
+      message,
+      history: payloadHistory,
+      mode,
+      weatherContext,
+    }),
+    signal,
+  });
+
+  if (!res.ok) {
+    let errorMessage = `Weather assistant request failed (${res.status}).`;
+    try {
+      const errBody = (await res.json()) as { error?: string };
+      if (typeof errBody?.error === 'string' && errBody.error.trim()) {
+        errorMessage = errBody.error.trim();
+      }
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new Error(errorMessage);
+  }
+
+  const contentType = res.headers.get('content-type') ?? '';
+  if (!contentType.includes('text/event-stream') || !res.body) {
+    const data = (await res.json()) as { text?: string; model?: string; error?: string };
+    if (data.error) throw new Error(data.error);
+    const fullText = typeof data.text === 'string' ? data.text : '';
+    if (fullText) onToken(fullText);
+    return { fullText, model: data.model ?? 'gemini-4-hydrogen' };
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let fullText = '';
+  let resolvedModel = mode === 'fast' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
+
+  const processEventBlock = (block: string) => {
+    const lines = block.split('\n');
+    let eventName = 'message';
+    const dataParts: string[] = [];
+
+    for (const rawLine of lines) {
+      const line = rawLine.trimEnd();
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataParts.push(line.slice(5).trim());
+      }
+    }
+
+    if (dataParts.length === 0) return;
+    const rawData = dataParts.join('\n');
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(rawData) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    if (eventName === 'error') {
+      const errText =
+        typeof parsed.error === 'string' && parsed.error.trim()
+          ? parsed.error.trim()
+          : 'The weather assistant ran into an error while responding.';
+      throw new Error(errText);
+    }
+
+    if (eventName === 'meta' && typeof parsed.model === 'string') {
+      resolvedModel = parsed.model;
+      return;
+    }
+
+    if (eventName === 'chunk' && typeof parsed.delta === 'string' && parsed.delta.length > 0) {
+      fullText += parsed.delta;
+      onToken(parsed.delta);
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      let boundaryIdx = buffer.indexOf('\n\n');
+      while (boundaryIdx !== -1) {
+        const block = buffer.slice(0, boundaryIdx).trim();
+        buffer = buffer.slice(boundaryIdx + 2);
+        if (block) {
+          processEventBlock(block);
+        }
+        boundaryIdx = buffer.indexOf('\n\n');
+      }
+    }
+
+    if (buffer.trim()) {
+      processEventBlock(buffer.trim());
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return { fullText, model: resolvedModel };
+}
