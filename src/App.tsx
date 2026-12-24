@@ -19,17 +19,14 @@ import { useWeather } from './hooks/useWeather';
 import { useAlertNotifications } from './hooks/useAlertNotifications';
 import { Header } from './components/Header';
 import { AlertNotificationsModal } from './components/AlertNotificationsModal';
-import { WeatherChatDrawer, WeatherChatLauncher } from './components/WeatherChatDrawer';
+import { WeatherChatLauncher } from './components/WeatherChatLauncher';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { WeatherAlertsBanner } from './components/WeatherAlertsBanner';
 import { WeatherHero } from './components/WeatherHero';
 import { LifestyleCards } from './components/LifestyleCards';
 import { HourlyForecast } from './components/HourlyForecast';
-import { PrecipitationRadar } from './components/PrecipitationRadar';
 import { DailyForecast } from './components/DailyForecast';
 import { WeatherInsights } from './components/WeatherInsights';
-import { CityCompare } from './components/CityCompare';
-import { SavedCities } from './components/SavedCities';
 import { SettingsModal } from './components/SettingsModal';
 import { WeatherErrorCard, WeatherSkeleton } from './components/WeatherSkeleton';
 import { LiquidGlassOptics } from './components/LiquidGlassOptics';
@@ -44,6 +41,28 @@ import {
 } from './utils/atmosphere';
 
 const Sky3DObservatory = lazy(() => import('./components/Sky3DObservatory'));
+
+const PrecipitationRadar = lazy(() => import('./components/PrecipitationRadar').then((module) => ({
+  default: module.PrecipitationRadar,
+})));
+const CityCompare = lazy(() => import('./components/CityCompare').then((module) => ({
+  default: module.CityCompare,
+})));
+const SavedCities = lazy(() => import('./components/SavedCities').then((module) => ({
+  default: module.SavedCities,
+})));
+const WeatherChatDrawer = lazy(() => import('./components/WeatherChatDrawer').then((module) => ({
+  default: module.WeatherChatDrawer,
+})));
+
+function SectionLoading({ label }: { label: string }) {
+  return (
+    <div role="status" className="flex min-h-24 items-center justify-center gap-2 text-sm">
+      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+      {label}
+    </div>
+  );
+}
 
 interface Sky3DErrorBoundaryProps {
   onBackToForecast: () => void;
@@ -202,6 +221,11 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [alertsModalOpen, setAlertsModalOpen] = useState<boolean>(false);
   const [chatOpen, setChatOpen] = useState<boolean>(false);
+  const [chatVisited, setChatVisited] = useState(false);
+
+  useEffect(() => {
+    if (chatOpen) setChatVisited(true);
+  }, [chatOpen]);
   const [queuedChatPrompt, setQueuedChatPrompt] = useState<string | null>(null);
   const [mobileSearchOpen, setMobileSearchOpen] = useState<boolean>(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState<boolean>(false);
@@ -756,13 +780,15 @@ export default function App() {
                       </div>
 
                       <div className="lg-lazy-section">
-                        <PrecipitationRadar
-                          location={bundle.location}
-                          theme={autoTheme}
-                          windUnit={prefs.windUnit}
-                          distanceUnit={prefs.distanceUnit}
-                          motionPref={prefs.motion}
-                        />
+                        <Suspense fallback={<SectionLoading label="Loading radar…" />}>
+                          <PrecipitationRadar
+                            location={bundle.location}
+                            theme={autoTheme}
+                            windUnit={prefs.windUnit}
+                            distanceUnit={prefs.distanceUnit}
+                            motionPref={prefs.motion}
+                          />
+                        </Suspense>
                       </div>
 
                       {/* Balanced 12-Column Row: 7-Day Forecast (5) paired flush with Air Quality & Climate Anomalies (7) */}
@@ -821,17 +847,19 @@ export default function App() {
                   animate={{ opacity: 1 }}
                   transition={{ duration: 0.1 }}
                 >
-                  <CityCompare
-                    primaryLocation={activeLocation}
-                    primaryBundle={bundle}
-                    favorites={favorites}
-                    recentLocations={recentLocations}
-                    prefs={prefs}
-                    onOpenCityInDashboard={(loc) => {
-                      handleSelectLocation(loc);
-                      setActiveView('forecast');
-                    }}
-                  />
+                  <Suspense fallback={<SectionLoading label="Loading city comparison…" />}>
+                    <CityCompare
+                      primaryLocation={activeLocation}
+                      primaryBundle={bundle}
+                      favorites={favorites}
+                      recentLocations={recentLocations}
+                      prefs={prefs}
+                      onOpenCityInDashboard={(loc) => {
+                        handleSelectLocation(loc);
+                        setActiveView('forecast');
+                      }}
+                    />
+                  </Suspense>
                 </motion.div>
               )}
 
@@ -842,23 +870,25 @@ export default function App() {
                   animate={{ opacity: 1 }}
                   transition={{ duration: 0.1 }}
                 >
-                  <SavedCities
-                    favorites={favorites}
-                    recentLocations={recentLocations}
-                    activeLocationId={activeLocation.id}
-                    tempUnit={prefs.tempUnit}
-                    clockFormat={prefs.clockFormat}
-                    onSelectCity={(loc) => {
-                      handleSelectLocation(loc);
-                      setActiveView('forecast');
-                    }}
-                    onAddFavorite={handleAddFavorite}
-                    onRemoveFavorite={handleRemoveFavorite}
-                    onReorderFavorites={handleReorderFavorites}
-                    alertsEnabled={alertsArmed}
-                    monitoredCount={alertNotifications.monitoredCount}
-                    onOpenAlerts={() => setAlertsModalOpen(true)}
-                  />
+                  <Suspense fallback={<SectionLoading label="Loading saved cities…" />}>
+                    <SavedCities
+                      favorites={favorites}
+                      recentLocations={recentLocations}
+                      activeLocationId={activeLocation.id}
+                      tempUnit={prefs.tempUnit}
+                      clockFormat={prefs.clockFormat}
+                      onSelectCity={(loc) => {
+                        handleSelectLocation(loc);
+                        setActiveView('forecast');
+                      }}
+                      onAddFavorite={handleAddFavorite}
+                      onRemoveFavorite={handleRemoveFavorite}
+                      onReorderFavorites={handleReorderFavorites}
+                      alertsEnabled={alertsArmed}
+                      monitoredCount={alertNotifications.monitoredCount}
+                      onOpenAlerts={() => setAlertsModalOpen(true)}
+                    />
+                  </Suspense>
                 </motion.div>
               )}
           </main>
@@ -935,16 +965,24 @@ export default function App() {
           />
         )}
 
-        <WeatherChatDrawer
-          open={chatOpen}
-          onClose={() => setChatOpen(false)}
-          bundle={bundle}
-          alertStatus={alertStatus}
-          favorites={favorites}
-          prefs={prefs}
-          queuedPrompt={queuedChatPrompt}
-          onConsumeQueuedPrompt={() => setQueuedChatPrompt(null)}
-        />
+        {(chatOpen || chatVisited) && (
+          <Suspense fallback={chatOpen ? (
+            <div className="lg-ask-ai-pill fixed z-[60] bottom-[96px] right-4 rounded-2xl px-4 md:bottom-6 md:right-6">
+              <SectionLoading label="Loading Weather Assistant…" />
+            </div>
+          ) : null}>
+            <WeatherChatDrawer
+              open={chatOpen}
+              onClose={() => setChatOpen(false)}
+              bundle={bundle}
+              alertStatus={alertStatus}
+              favorites={favorites}
+              prefs={prefs}
+              queuedPrompt={queuedChatPrompt}
+              onConsumeQueuedPrompt={() => setQueuedChatPrompt(null)}
+            />
+          </Suspense>
+        )}
       </div>
     </MotionConfig>
   );

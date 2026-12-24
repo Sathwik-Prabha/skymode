@@ -2,8 +2,11 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import {fileURLToPath} from 'node:url';
 import {defineConfig, loadEnv} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+
+const projectDir = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
@@ -20,6 +23,19 @@ export default defineConfig(({mode}) => {
           'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(mapsApiKey),
         }
       : undefined,
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {name: 'react-runtime', test: /node_modules[\\/](?:react|react-dom|scheduler)[\/]/},
+              {name: 'three-renderer', test: /node_modules[\\/]three[\\/]build[\\/]three\.module\.js$/},
+              {name: 'three-core', priority: 10, test: /node_modules[\\/]three[\\/]build[\\/]three\.core\.js$/},
+            ],
+          },
+        },
+      },
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -63,6 +79,8 @@ export default defineConfig(({mode}) => {
         },
         injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
+          // Load the observatory on demand, then cache it with the runtime route in sw.ts.
+          globIgnores: ['**/Sky3DObservatory-*.js', '**/three-{core,renderer}-*.js'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         },
         devOptions: {
@@ -80,8 +98,8 @@ export default defineConfig(({mode}) => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(projectDir, 'dist');
+          const srcAssets = path.resolve(projectDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -92,7 +110,7 @@ export default defineConfig(({mode}) => {
     resolve: {
       dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'three'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(projectDir, '.'),
       },
     },
     optimizeDeps: {

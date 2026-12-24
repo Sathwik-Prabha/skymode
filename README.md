@@ -1,19 +1,21 @@
-# SKYMODE
-SKYMODE v2 is a weather PWA built with React, TypeScript, Vite and Three.js. It shows live Open-Meteo forecasts over sky backgrounds that change with the city local time and weather condition, with a 3D Sky Observatory, city comparison, saved cities, radar, air quality, outfit and garden planning, and a Weather Assistant. Built with Google AI Studio assistance.
+# SKYMODE v2.1
 
-**Live demo:** https://sathwik-prabha.github.io/skymode/
+Live weather with a sky that follows each city's local sunlight, clouds, and precipitation.
+
+[![Live demo](https://img.shields.io/badge/Live%20Demo-SKYMODE-6D4AFF?style=for-the-badge)](https://sathwik-prabha.github.io/skymode/)
 
 ![SKYMODE morning theme in Los Angeles](docs/theme-morning-los-angeles.jpg)
 
 ## Features
-- Live forecasts, next 6 hours, 24-hour and 7-day views, air quality and climate insights
-- Morning, afternoon, evening and night sky backgrounds with live weather effects
-- 3D Sky Observatory, city comparison, saved cities, precipitation radar
-- Outfit and garden planning, weather alerts, installable PWA with offline caching
-- Weather Assistant through a server endpoint; no API key in the frontend
 
-## Themes
-The sky background follows the city's local time of day:
+- **Solar-aware skies.** Morning, afternoon, evening, and night scenes follow the selected city's local time, sunrise, sunset, and weather.
+- **3D Sky Observatory.** A Three.js scene shows live conditions and lets you scrub through the next 24 hours. It handles polar day and night and limits celestial visibility in fog.
+- **Ask AI.** The global Weather Assistant uses Gemini function calling to look up live conditions, seven-day forecasts, and US AQI for cities worldwide.
+- **Instant city search.** Popular Cities appear on focus. Open-Meteo provides suggestions as you type, with Photon as the automatic fallback.
+- **Trace-drizzle reconciliation.** Current and hourly conditions use cloud cover when drizzle has both a low probability and a trace accumulation. Real rain and storms retain their reported conditions.
+- **Forecast tools.** Compare and save cities, view precipitation radar and air quality, and check local weather alerts and climate insights.
+
+## Screenshots
 
 | Morning — Los Angeles | Afternoon |
 | --- | --- |
@@ -21,23 +23,48 @@ The sky background follows the city's local time of day:
 | **Evening — Johannesburg** | **Night — Singapore** |
 | ![SKYMODE evening theme in Johannesburg](docs/theme-evening-johannesburg.jpg) | ![SKYMODE night theme in Singapore](docs/theme-night-singapore.jpg) |
 
+## Architecture and free-tier stack
+
+| Layer | Stack |
+| --- | --- |
+| Dashboard | React 19, TypeScript, and Vite on GitHub Pages |
+| 3D rendering | Three.js, loaded when you open the observatory |
+| Weather and air quality | Open-Meteo |
+| Location search | Open-Meteo Geocoding, Photon and OpenStreetMap |
+| Weather Assistant | Cloudflare Workers, Gemini function calling, and live Open-Meteo data |
+| Installable app | Workbox service worker with offline caching |
+
+The project uses hosted free tiers, subject to provider limits and terms. Geocoding results may include data from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Open-Meteo data is available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its hosted free API is for non-commercial use.
+
 ## Local development
-Requires Node.js 24 and npm. Dependency installation, type checking, unit tests and production build passed in the audit environment; the production build and PWA build pass, along with 77 utility tests.
+
+Use Node.js 24 and npm. From the repository directory, run:
 
 ```sh
-npm ci --ignore-scripts
-npm test
-npm run lint
-npm run build
+npm ci --ignore-scripts --legacy-peer-deps
 npm run dev
 ```
 
-Open http://localhost:3000. For development only. No secrets or paid services are required for the intended zero-cost configuration, subject to third-party free API terms and limits. Weather Assistant needs VITE_WEATHER_API_URL pointing to a deployed worker/server with a Gemini key in server secrets. Do not expose the development server publicly.
+Open [http://localhost:3000](http://localhost:3000). The forecast and city search work without an API key. The Weather Assistant uses the Worker setup below.
 
-## Data and privacy
-Forecasts, air quality, historical weather and search suggestions use Open-Meteo (https://open-meteo.com/) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Data is transformed and displayed by the application. The hosted free API is limited to non-commercial use; check current terms and self-host for commercial deployment. Saved cities and preferences stay in local browser storage. The Weather Assistant sends the current weather context and your question to the configured server endpoint; do not enter personal or sensitive information. Forecasts and advisories are informational; follow official weather and emergency guidance.
+## Testing
 
-For searches of three or more characters, the app also sends the place name to [Photon](https://photon.komoot.io/) when Open-Meteo is unavailable or returns no strong matches. If suggestions are empty, press Enter or select **Search OpenStreetMap** to send the place name to [Nominatim](https://operations.osmfoundation.org/policies/nominatim/). Results © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The public endpoint forbids autocomplete and limits the entire application to one request per second. The browser cooldown only covers one page. For larger deployments use a shared rate-limited proxy or a dedicated provider.
+The current suite has **124 tests** covering weather, geocoding, 3D telemetry, and chat utilities.
 
-## Release status
-v2 major update. Verify the deployed endpoint, privacy notice, accessibility, performance, and third-party terms before production or commercial use.
+```sh
+npm test
+npx tsc --noEmit
+npm run build
+npm run preview -- --port 3000
+```
+
+Stop the development server before using port 3000 for preview. The production build is written to `dist/`.
+
+## Cloudflare Worker setup
+
+1. Create a Cloudflare Worker and deploy [worker/weather-chat-worker.js](worker/weather-chat-worker.js).
+2. Add `GEMINI_API_KEY` under **Settings → Variables and Secrets** as a Worker secret. Keep the key in Cloudflare.
+3. Set `VITE_WEATHER_API_URL` in your local `.env.local` to the Worker's public base URL. Vite embeds this URL in the client and the app adds `/api/weather-chat`.
+4. For GitHub Pages, set the same public URL as a repository **Actions variable** and rebuild. If you use a different site origin, add it to the Worker allowlist.
+
+The Weather Assistant sends your prompt and selected weather context to the Worker. Saved cities and preferences stay in browser storage.

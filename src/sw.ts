@@ -20,6 +20,20 @@ clientsClaim();
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST ?? []);
 
+// The observatory is optional on first load. Its fingerprinted modules are
+// safe to cache after a visit, so returning users can reopen it offline.
+registerRoute(
+  ({ url }) => url.href.startsWith(self.registration.scope) &&
+    /\/(?:Sky3DObservatory|three-core|three-renderer)-[\w-]+\.js$/.test(url.pathname),
+  new CacheFirst({
+    cacheName: 'skymode-observatory',
+    plugins: [
+      new ExpirationPlugin({ maxEntries: 8, maxAgeSeconds: 30 * 24 * 60 * 60 }),
+      new CacheableResponsePlugin({ statuses: [200] }),
+    ],
+  })
+);
+
 // Runtime caching for Google Fonts
 registerRoute(
   /^https:\/\/fonts\.googleapis\.com\/.*/i,
