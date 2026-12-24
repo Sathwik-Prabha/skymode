@@ -325,3 +325,53 @@ test('live 3D syncs city-local time, not stale bundle time, and respects clock f
   assert.equal(scrubbed.timeLabel, '20:00');
   assert.equal(scrubbed.isNight, true);
 });
+
+test('polar solar angles follow the current and scrubbed is_day flag even at noon and midnight', () => {
+  for (const isDay of [false, true]) {
+    const bundle = makeBundle(69.65);
+    bundle.daily[0].sunrise = bundle.daily[0].sunset = '2026-11-21T00:00';
+    bundle.current.isDay = isDay;
+    bundle.current.time = isDay ? '2026-11-21T00:00' : '2026-11-21T12:00';
+    const live = buildSky3DTelemetry(bundle);
+    assert.equal(live.label, isDay ? 'Clear sky' : 'Clear night');
+    assert.equal(live.isNight, !isDay);
+    assert.equal(live.sunElevationRad > 0, isDay);
+    Object.assign(bundle.hourly[1], { isDay: !isDay, weatherCode: 1, precipitationMm: 0 });
+    const future = buildSky3DTelemetry(bundle, 1);
+    assert.equal(future.isNight, isDay);
+    assert.equal(future.label, 'Mainly clear');
+  }
+});
+
+test('fog and low visibility attenuate celestial light, hide constellations and leave previews unaffected', () => {
+  const bundle = makeBundle(69.65);
+  Object.assign(bundle.current, { isDay: false, time: '2026-11-21T23:00', cloudCoverPct: 10 });
+  const clear = buildSky3DTelemetry(bundle);
+  assert.equal(clear.showStarField, true);
+  assert.equal(clear.celestialVisibility, 1);
+  for (const [weatherCode, visibilityMeters] of [[45, null], [48, 5000], [0, 1000], [45, 700], [0, 0]]) {
+    Object.assign(bundle.current, { weatherCode, visibilityMeters });
+    const fog = buildSky3DTelemetry(bundle);
+    assert.equal(fog.showStarField, false);
+    assert.ok(fog.celestialVisibility < 0.25);
+    assert.ok(fog.mistOpacity > 0.5);
+    assert.equal(fog.meteorRate, 0);
+    assert.equal(fog.auroraIntensity, 0);
+    assert.equal(fog.cloudCoverage, 0.1);
+    assert.equal(buildSky3DTelemetry(bundle, 0, 'cosmos').mistOpacity, 0);
+  }
+  Object.assign(bundle.hourly[1], { weatherCode: 0, precipitationMm: 0, visibilityMeters: 900 });
+  const haze = buildSky3DTelemetry(bundle, 1);
+  bundle.hourly[1].visibilityMeters = 200;
+  assert.ok(buildSky3DTelemetry(bundle, 1).celestialVisibility < haze.celestialVisibility);
+  bundle.hourly[1].visibilityMeters = 1001;
+  assert.equal(buildSky3DTelemetry(bundle, 1).mistOpacity, 0);
+});
+
+test('a fresh night observation takes precedence over a conflicting daylight window', () => {
+  const bundle = makeBundle();
+  bundle.current.isDay = false;
+  const sky = buildSky3DTelemetry(bundle, 0, 'live', { liveLocalIso: '2026-11-21T13:05' });
+  assert.equal(sky.isNight, true);
+  assert.equal(sky.label, 'Clear night');
+});

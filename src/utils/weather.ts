@@ -160,8 +160,8 @@ export function getWeatherCondition(code: number, isDay: boolean): WeatherCondit
     case 1:
       return {
         code,
-        label: day ? 'Mainly clear' : 'Mostly clear',
-        shortLabel: day ? 'Mainly clear' : 'Mostly clear',
+        label: 'Mainly clear',
+        shortLabel: 'Mainly clear',
         atmosphere: day ? 'sunny' : 'clear-night',
         iconType: day ? 'clear-day' : 'clear-night',
       };
@@ -471,7 +471,9 @@ export function formatLocalDateShort(dateStr: string, index: number): { dayName:
 export function computeDaylightInfo(
   sunriseIso: string | null,
   sunsetIso: string | null,
-  currentIso: string
+  currentIso: string,
+  reportedIsDay: boolean,
+  observedIso = currentIso
 ): { progress: number; durationLabel: string; isDaylight: boolean } {
   const toMinutes = (iso: string | null): number | null => {
     if (!iso || !iso.includes('T')) return null;
@@ -483,20 +485,25 @@ export function computeDaylightInfo(
   const set = toMinutes(sunsetIso);
   const now = toMinutes(currentIso);
   if (rise === null || set === null || set <= rise) {
-    return { progress: 0.5, durationLabel: 'Unavailable', isDaylight: true };
+    return { progress: 0.5, durationLabel: 'Unavailable', isDaylight: reportedIsDay };
   }
   const totalMins = set - rise;
   const hrs = Math.floor(totalMins / 60);
   const mins = totalMins % 60;
   const durationLabel = `${hrs}h ${mins}m`;
   if (now === null) {
-    return { progress: 0.5, durationLabel, isDaylight: true };
+    return { progress: 0.5, durationLabel, isDaylight: reportedIsDay };
   }
+  // Trust the provider in its own 15-minute interval. A stale observation
+  // must not pin the dashboard to yesterday's daylight after the clock advances.
+  const observed = toMinutes(observedIso);
+  const sameInterval = observed !== null && observedIso.slice(0, 10) === currentIso.slice(0, 10) &&
+    Math.floor(observed / 15) === Math.floor(now / 15);
   const raw = (now - rise) / totalMins;
   return {
     progress: Math.max(0, Math.min(1, raw)),
     durationLabel,
-    isDaylight: now >= rise && now <= set,
+    isDaylight: sameInterval ? reportedIsDay : now >= rise && now < set,
   };
 }
 
@@ -789,6 +796,8 @@ export function normalizeOpenMeteoWeather(
     const maxC = asFiniteNumber(dMax[i]);
     const minC = asFiniteNumber(dMin[i]);
     if (typeof date !== 'string' || maxC === null || minC === null) continue;
+    // Open-Meteo can encode a polar day or night as two identical midnight events.
+    const hasSolarEvents = dSunrise[i] !== dSunset[i];
     daily.push({
       date,
       weatherCode: asFiniteNumber(dCode[i]) ?? 0,
@@ -796,8 +805,8 @@ export function normalizeOpenMeteoWeather(
       tempMinC: minC,
       apparentMaxC: asFiniteNumber(dAppMax[i]),
       apparentMinC: asFiniteNumber(dAppMin[i]),
-      sunrise: typeof dSunrise[i] === 'string' ? (dSunrise[i] as string) : null,
-      sunset: typeof dSunset[i] === 'string' ? (dSunset[i] as string) : null,
+      sunrise: hasSolarEvents && typeof dSunrise[i] === 'string' ? (dSunrise[i] as string) : null,
+      sunset: hasSolarEvents && typeof dSunset[i] === 'string' ? (dSunset[i] as string) : null,
       uvIndexMax: asFiniteNumber(dUv[i]),
       precipitationProbabilityMax: asFiniteNumber(dPrecipProb[i]),
       precipitationSumMm: asFiniteNumber(dPrecipSum[i]),
@@ -1395,7 +1404,9 @@ function describeConditionTransition(
   prev: WeatherConditionInfo,
   next: WeatherConditionInfo,
   prevIsDay: boolean,
-  nextIsDay: boolean
+  nextIsDay: boolean,
+  prevCloud: number | null | undefined,
+  nextCloud: number | null | undefined
 ): { isChange: boolean; note: string | null; isWeatherShift: boolean } {
   const sameShort = prev.shortLabel === next.shortLabel;
   const sameIcon = prev.iconType === next.iconType;
@@ -1442,6 +1453,11 @@ function describeConditionTransition(
     return { isChange: true, note: 'Fog develops', isWeatherShift: true };
   }
   if (next.iconType === 'clear-day' || next.iconType === 'clear-night') {
+    const wasCloudier = prev.code === 2 || prev.code === 3 || prev.iconType === 'fog';
+    const cloudsIncreasing = prevCloud != null && nextCloud != null && nextCloud > prevCloud;
+    if ((!prevPrecip && !wasCloudier) || cloudsIncreasing) {
+      return { isChange: true, note: prevPrecip ? 'Precipitation ends' : null, isWeatherShift: prevPrecip };
+    }
     return {
       isChange: true,
       note: prevPrecip ? 'Dries & clears' : 'Clears up',
@@ -1494,6 +1510,7 @@ export function buildNextSixHoursTimeline(
             temperatureC: current.temperatureC,
             apparentTemperatureC: current.apparentTemperatureC,
             weatherCode: current.weatherCode,
+            cloudCoverPct: current.cloudCoverPct ?? baseSlice[0].cloudCoverPct,
             isDay: current.isDay,
           },
           ...baseSlice.slice(1),
@@ -1544,7 +1561,9 @@ export function buildNextSixHoursTimeline(
     let isConditionChange = false;
     let changeNote: string | null = null;
     if (prevCond !== null) {
-      const transition = describeConditionTransition(prevCond, cond, prevIsDay, pt.isDay);
+      const transition = describeConditionTransition(
+        prevCond, cond, prevIsDay, pt.isDay, slice[i - 1].cloudCoverPct, pt.cloudCoverPct
+      );
       isConditionChange = transition.isChange;
       changeNote = transition.note;
       if (isConditionChange) {

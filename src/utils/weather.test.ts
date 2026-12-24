@@ -307,7 +307,7 @@ test('pressure trend, daylight progress, dew point, location disambiguation, and
   const bundle = normalizeOpenMeteoWeather(makeSampleForecast(), null, SAMPLE_LOC);
   assert.equal(computePressureTrend(bundle.hourly), 'Rising');
 
-  const daylight = computeDaylightInfo('2026-11-20T07:00', '2026-11-20T19:00', '2026-11-20T13:00');
+  const daylight = computeDaylightInfo('2026-11-20T07:00', '2026-11-20T19:00', '2026-11-20T13:00', true);
   assert.equal(daylight.progress, 0.5);
   assert.equal(daylight.durationLabel, '12h 0m');
   assert.equal(daylight.isDaylight, true);
@@ -586,3 +586,39 @@ test('accuracy regressions: precise temps, hourly cloud_cover, 3-hour outdoor sc
 
 
 
+
+test('equal solar events preserve polar night and midnight sun in dashboard and hourly labels', () => {
+  for (const isDay of [false, true]) {
+    const raw = makeSampleForecast();
+    const midnight = '2026-11-20T00:00';
+    raw.daily.sunrise[0] = raw.daily.sunset[0] = midnight;
+    raw.current.is_day = Number(isDay);
+    const { current, hourly, daily } = normalizeOpenMeteoWeather(raw, null, SAMPLE_LOC);
+    const daylight = computeDaylightInfo(midnight, midnight, current.time, current.isDay);
+    assert.equal(daily[0].sunrise, null);
+    assert.equal(daily[0].sunset, null);
+    assert.equal(daylight.isDaylight, isDay);
+    assert.equal(getWeatherCondition(current.weatherCode, daylight.isDaylight).label, isDay ? 'Clear sky' : 'Clear night');
+    assert.equal(hourly[0].isDay, isDay);
+    assert.equal(getWeatherCondition(1, isDay).label, 'Mainly clear');
+  }
+});
+
+test('clearing requires a cloudier or wet predecessor and no increase in cloud cover', () => {
+  const { hourly } = normalizeOpenMeteoWeather(makeSampleForecast(), null, SAMPLE_LOC);
+  function shift(from: number, to: number, before: number, after: number) {
+    return buildNextSixHoursTimeline([
+      { ...hourly[0], weatherCode: from, cloudCoverPct: before },
+      { ...hourly[1], weatherCode: to, cloudCoverPct: after },
+    ], 'C');
+  }
+  for (const pair of [[0, 1], [1, 0], [2, 1], [3, 0], [45, 1], [61, 0]]) {
+    const timeline = shift(pair[0], pair[1], 14, 44);
+    assert.doesNotMatch(timeline.headlineNote, /clears/i);
+    assert.doesNotMatch(timeline.items[1].changeNote ?? '', /clears/i);
+  }
+  assert.equal(shift(0, 1, 14, 10).items[1].changeNote, null);
+  assert.equal(shift(3, 1, 90, 20).items[1].changeNote, 'Clears up');
+  assert.equal(shift(45, 0, 20, 20).items[1].changeNote, 'Clears up');
+  assert.equal(shift(61, 0, 80, 10).items[1].changeNote, 'Dries & clears');
+});

@@ -643,7 +643,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
         dt: 0.016,
         celestialDir: _sunVec,
         isNight: tel.isNight,
-        nightFactor: tel.isNight ? 1.0 : 0.0,
+        nightFactor: tel.isNight ? tel.celestialVisibility : 0,
         moonPhase: tel.moonPhase,
         cloudCover: tel.cloudCoverage,
         cosmosDepth: tel.cosmosDepth,
@@ -704,8 +704,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
       const tel = telemetryRef.current;
       if (
         !showConstellationsRef.current ||
-        !tel.isNight ||
-        tel.cloudCoverage >= 0.72 ||
+        !tel.showStarField ||
         constellations.hitMeshes.length === 0
       ) {
         return null;
@@ -827,7 +826,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
         constellations.root.position.copy(camera.position);
       }
 
-      const skyAllowsStars = tel.isNight && tel.cloudCoverage < 0.72;
+      const skyAllowsStars = tel.showStarField;
       constellationAlpha = showConstellationsRef.current && skyAllowsStars ? 1.0 : 0.0;
       camera.getWorldDirection(_camForward);
       constellations.updateVisuals({
@@ -844,7 +843,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
         dt: 0.05,
         celestialDir: atmosphere.uniforms.uSunDir.value,
         isNight: tel.isNight,
-        nightFactor: atmosphere.uniforms.uIsNight.value,
+        nightFactor: atmosphere.uniforms.uIsNight.value * tel.celestialVisibility,
         moonPhase: tel.moonPhase,
         cloudCover: atmosphere.uniforms.uCloudCover.value,
         cosmosDepth: atmosphere.uniforms.uCosmosDepth.value,
@@ -1153,7 +1152,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
         dt: physDt * kineticScale,
         celestialDir: atmosphere.uniforms.uSunDir.value,
         isNight: tel.isNight,
-        nightFactor: atmosphere.uniforms.uIsNight.value,
+        nightFactor: atmosphere.uniforms.uIsNight.value * tel.celestialVisibility,
         moonPhase: tel.moonPhase,
         cloudCover: atmosphere.uniforms.uCloudCover.value,
         cosmosDepth: atmosphere.uniforms.uCosmosDepth.value,
@@ -1180,7 +1179,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
         container.dataset.auroraIntensity = atmosphere.uniforms.uAuroraIntensity.value.toFixed(2);
       }
 
-      const skyAllowsStars = tel.isNight && tel.cloudCoverage < 0.72;
+      const skyAllowsStars = tel.showStarField;
       const targetConstAlpha = showConstellationsRef.current && skyAllowsStars ? 1.0 : 0.0;
       constellationAlpha = isSoftwareGl
         ? targetConstAlpha
@@ -1448,7 +1447,24 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
       className="relative w-full h-[100dvh] overflow-hidden bg-gradient-to-b from-[#16264e] via-[#1d3a6e] to-[#0e2148] select-none"
     >
       {/* Dedicated Isolated WebGL Canvas Container */}
-      <div ref={mountRef} className="absolute inset-0 w-full h-full" />
+      <div
+        ref={mountRef}
+        className="absolute inset-0 w-full h-full"
+        style={telemetry.mistOpacity > 0 ? { filter: `blur(${telemetry.mistOpacity * 4}px)` } : undefined}
+      />
+      {/* Composite mist over both WebGL passes, leaving telemetry and controls sharp. */}
+      {telemetry.mistOpacity > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            opacity: telemetry.mistOpacity,
+            background: telemetry.isNight
+              ? 'linear-gradient(#26364b, #687888 63%, #26364bb3)'
+              : 'linear-gradient(#b1c2ce, #e5ebee 63%, #a2b3bdb3)',
+          }}
+        />
+      )}
 
       {/* Graceful fallback if WebGL is unavailable */}
       {webglUnavailable && (
@@ -1567,8 +1583,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
 
       {/* View-Aligned Interactive Constellation Labels (shown only under clear night/cosmos skies) */}
       {showConstellations &&
-        telemetry.isNight &&
-        telemetry.cloudCoverage < 0.72 &&
+        telemetry.showStarField &&
         !dockCollapsed &&
         visibleLabels.length > 0 && (
           <div
@@ -1617,7 +1632,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
         }`}
       >
         {/* Selected Constellation Inspector Chip */}
-        {showConstellations && telemetry.isNight && !dockCollapsed && selectedConstellation && (
+        {showConstellations && telemetry.showStarField && !dockCollapsed && selectedConstellation && (
           <div
             role="region"
             aria-label={`${selectedConstellation.def.name} astronomical details`}

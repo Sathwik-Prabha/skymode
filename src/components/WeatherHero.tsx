@@ -265,11 +265,11 @@ export const WeatherHero: React.FC<WeatherHeroProps> = ({
 
   const liveLocalIso = formatLiveLocalIso(now, bundle.timezone) ?? bundle.current.time;
   const today = bundle.daily[0];
-  const hasDaylightWindow = Boolean(today?.sunrise && today?.sunset);
+  const hasDaylightWindow = Boolean(today?.sunrise && today?.sunset && today.sunrise !== today.sunset);
   const sunriseLabel = formatLocalIsoHour(today?.sunrise, true, clockFormat);
   const sunsetLabel = formatLocalIsoHour(today?.sunset, true, clockFormat);
   const daylight = hasDaylightWindow
-    ? computeDaylightInfo(today?.sunrise ?? null, today?.sunset ?? null, liveLocalIso)
+    ? computeDaylightInfo(today?.sunrise ?? null, today?.sunset ?? null, liveLocalIso, bundle.current.isDay, bundle.current.time)
     : null;
   const liveIsDay = daylight ? daylight.isDaylight : bundle.current.isDay;
   const skyPhase = resolveAtmospherePhase({
@@ -285,10 +285,9 @@ export const WeatherHero: React.FC<WeatherHeroProps> = ({
     parseLocalIsoMinutes(today?.sunrise ?? null),
     parseLocalIsoMinutes(today?.sunset ?? null),
   );
-  const labelIsDay = liveIsDay || skyPhase === 'dawn' || skyPhase === 'dusk' || skyPhase === 'golden-hour';
-  const cond = getWeatherCondition(bundle.current.weatherCode, labelIsDay);
-  const summary = buildNaturalSummary(bundle, tempUnit, windUnit, labelIsDay);
-  const vibe = getTodaysVibe(bundle, liveLocalIso, labelIsDay);
+  const cond = getWeatherCondition(bundle.current.weatherCode, liveIsDay);
+  const summary = buildNaturalSummary(bundle, tempUnit, windUnit, liveIsDay);
+  const vibe = getTodaysVibe(bundle, liveLocalIso, liveIsDay);
   const updated = formatRelativeUpdated(bundle.fetchedAt, now.getTime());
   const subtitle = formatLocationSubtitle(bundle.location);
   const isCountryLevel =

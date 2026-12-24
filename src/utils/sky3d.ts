@@ -1,5 +1,5 @@
 import type { WeatherAtmosphere, WeatherBundle } from '../types/weather';
-import { getMoonPhaseInfo, getWeatherCondition } from './weather';
+import { computeDaylightInfo, getMoonPhaseInfo, getWeatherCondition } from './weather';
 
 export type Sky3DMode =
   | 'live'
@@ -70,6 +70,9 @@ export interface Sky3DTelemetry {
   precipMm: number;
   cloudCoverage: number; // 0..1 (for 3D scene rendering)
   cloudCoverageReported: boolean;
+  mistOpacity: number;
+  celestialVisibility: number;
+  showStarField: boolean;
   isNight: boolean;
   sunElevationRad: number; // radians above horizon (negative when below)
   sunAzimuthRad: number;
@@ -143,16 +146,23 @@ function formatShortHour(
 export function computeSolarAngles(
   localHour: number,
   sunriseIso: string | null | undefined,
-  sunsetIso: string | null | undefined
+  sunsetIso: string | null | undefined,
+  reportedIsDay?: boolean
 ): { elevationRad: number; azimuthRad: number; isNight: boolean } {
-  const riseHour = sunriseIso ? parseLocalHourFraction(sunriseIso) : 6.5;
-  const setHour =
-    sunsetIso && parseLocalHourFraction(sunsetIso) > riseHour
-      ? parseLocalHourFraction(sunsetIso)
-      : 18.5;
+  const riseHour = sunriseIso ? parseLocalHourFraction(sunriseIso) : NaN;
+  const setHour = sunsetIso ? parseLocalHourFraction(sunsetIso) : NaN;
+  if (!(setHour > riseHour)) {
+    // No sunrise/sunset crossing. Keep the sun on the reported side of the horizon.
+    const orbit = localHour / 24 * Math.PI * 2;
+    return {
+      elevationRad: (reportedIsDay ? 0.3 : -0.3) - 0.22 * Math.cos(orbit),
+      azimuthRad: orbit - Math.PI,
+      isNight: !reportedIsDay,
+    };
+  }
   const dayLen = Math.max(4, setHour - riseHour);
 
-  if (localHour >= riseHour && localHour <= setHour) {
+  if (reportedIsDay ?? (localHour >= riseHour && localHour < setHour)) {
     const progress = clamp((localHour - riseHour) / dayLen, 0, 1);
     const elevationRad = Math.sin(progress * Math.PI) * (Math.PI * 0.34) + 0.06;
     const azimuthRad = -Math.PI * 0.45 + progress * Math.PI * 0.9;
@@ -573,7 +583,10 @@ export function buildSky3DTelemetry(
           : 0.88;
 
   const localHour = parseLocalHourFraction(baseIso);
-  const solar = computeSolarAngles(localHour, today?.sunrise, today?.sunset);
+  const isDay = hourPoint?.isDay ?? computeDaylightInfo(
+    today?.sunrise ?? null, today?.sunset ?? null, baseIso, bundle.current.isDay, bundle.current.time
+  ).isDaylight;
+  const solar = computeSolarAngles(localHour, today?.sunrise, today?.sunset, isDay);
   const solarIsDay = !solar.isNight;
   const liveCond = getWeatherCondition(baseWeatherCode, solarIsDay);
   const moon = getMoonPhaseInfo(baseIso, bundle.utcOffsetSeconds);
@@ -669,15 +682,23 @@ export function buildSky3DTelemetry(
     }
   }
 
+  // Ground-level fog attenuates celestial light independently of reported cloud cover.
+  const visibility = (hourPoint ?? bundle.current).visibilityMeters;
+  const lowVisibility = visibility != null && visibility >= 0 && visibility <= 1000
+    ? 0.55 + 0.4 * (1 - visibility / 1000) : 0;
+  const fogFloor = baseWeatherCode === 48 ? 0.8 : baseWeatherCode === 45 ? 0.65 : 0;
+  const mistOpacity = mode === 'live' ? Math.max(fogFloor, lowVisibility) : 0;
+  const celestialVisibility = (1 - mistOpacity) ** 2;
+  const showStarField = isNight && cloudCoverage < 0.72 && mistOpacity === 0;
   const auroraIntensity =
-    precipType === 'rain' || precipType === 'storm'
+    mistOpacity > 0 || precipType === 'rain' || precipType === 'storm'
       ? 0
       : computeAuroraIntensity(isNight, cloudCoverage, bundle.location.latitude, mode);
-  const cosmosDepth = computeCosmosDepth(isNight, cloudCoverage, mode);
+  const cosmosDepth = computeCosmosDepth(isNight, cloudCoverage, mode) * celestialVisibility;
   const meteorRate =
     mode === 'cosmos'
       ? 1.0
-      : isNight && cloudCoverage < 0.5
+      : showStarField && cloudCoverage < 0.5
         ? clamp((1 - cloudCoverage) * 0.55, 0.15, 0.55)
         : 0;
   const rainbowIntensity = computeRainbowIntensity(
@@ -849,6 +870,9 @@ export function buildSky3DTelemetry(
     precipProbability,
     precipMm,
     cloudCoverage,
+    mistOpacity,
+    celestialVisibility,
+    showStarField,
     cloudCoverageReported: mode === 'live' ? cloudCoverageReported : false,
     isNight,
     sunElevationRad,
