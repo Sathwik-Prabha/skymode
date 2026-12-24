@@ -59,15 +59,46 @@ function coordinate(value: unknown, max: number, allowString: boolean): number |
   return typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= max ? n : null;
 }
 
+const settlements = new Set([
+  'PPL', 'PPLA', 'PPLA2', 'PPLA3', 'PPLA4', 'PPLC', 'PPLG', 'PPLL', 'PPLR', 'PPLS', 'PPLX',
+]);
+const administrative = new Set(['PCLI', 'ADM1', 'ADM2']);
+const placeTypes = new Set(['city', 'town', 'village', 'hamlet', 'municipality', 'suburb', 'quarter', 'island']);
+const adminSuffix = /\s+(?:mandal|tehsil|taluk|subdistrict|municipality|district)$/iu;
+
+function featureKind(row: Record<string, unknown>, osm: boolean) {
+  if (osm) {
+    if (typeof row.class !== 'string' || typeof row.type !== 'string') return 'invalid';
+    if (row.class === 'place' && placeTypes.has(row.type)) return 'settlement';
+    if (row.class === 'boundary' && row.type === 'administrative') return 'admin';
+  } else {
+    if (typeof row.feature_code !== 'string') return 'invalid';
+    if (settlements.has(row.feature_code)) return 'settlement';
+    if (administrative.has(row.feature_code)) return 'admin';
+  }
+  return 'excluded';
+}
+
 export function parseLocation(value: unknown, osm = false): GeoLocation | null {
   if (!record(value)) return null;
+  const kind = featureKind(value, osm);
+  if (kind === 'excluded' || kind === 'invalid') return null;
+  return parseCandidate(value, osm, kind);
+}
+
+function parseCandidate(
+  value: Record<string, unknown>, osm: boolean, kind: 'settlement' | 'admin',
+): GeoLocation | null {
   const address = osm && record(value.address) ? value.address : {};
   const latitude = coordinate(osm ? value.lat : value.latitude, 90, osm);
   const longitude = coordinate(osm ? value.lon : value.longitude, 180, osm);
   const settlement = [address.city, address.town, address.village, address.municipality, address.suburb]
     .map(label).find(Boolean);
-  const preferred = value.class === 'place' || value.class === 'boundary';
-  const name = osm ? settlement || (preferred ? label(value.name) : '') : label(value.name);
+  const rawName = label(value.name);
+  // Prefer the named boundary over a parent municipality when cleaning a district.
+  const name = osm && kind === 'admin'
+    ? (adminSuffix.test(rawName) ? rawName : settlement || rawName).replace(adminSuffix, '')
+    : settlement || rawName;
   if (!name || latitude === null || longitude === null) return null;
 
   const admin1 = osm ? [address.state, address.region, address.province, address.county]
@@ -86,20 +117,20 @@ export function parseLocation(value: unknown, osm = false): GeoLocation | null {
     id: osm ? ['osm', osmType, numericId || fallback].join('_') : numericId || 'geo_' + fallback,
     name, latitude, longitude, admin1: admin1 || undefined, country, countryCode, population,
     timezone: typeof value.timezone === 'string' ? value.timezone : undefined,
-    featureCode: osm ? (preferred ? 'PPL' : undefined) : label(value.feature_code) || undefined,
+    featureCode: osm ? (kind === 'settlement' ? 'PPL' : undefined) : label(value.feature_code),
   };
 }
 
-const FEATURE_BOOST = new Map(Object.entries({
-  PPLC: 60, PPLA: 45, PPLA2: 30, PPLA3: 18, PPLA4: 10, PPL: 8, PPLX: -15, PPLL: -5,
-}));
-
+// An English name can be a better match than a literal prefix in another
+// language. Keep provider order for ties and compare spelling only within a
+// population band. Missing population alone provides no spelling evidence.
 export function scoreLocation(loc: GeoLocation, query: string): number {
+  if (!loc.population) return 0;
+  const band = Math.floor(Math.log2(loc.population + 1));
   const q = normalizePlaceName(query.split(',')[0]);
   const name = normalizePlaceName(loc.name);
-  let score = name === q ? 100 : name.startsWith(q) ? 55 : name.includes(q) ? 20 : 0;
-  score += Math.min(70, Math.log10(Math.max(1, loc.population ?? 0)) * 12);
-  return score + (FEATURE_BOOST.get(loc.featureCode ?? '') ?? 0);
+  const tie = name === q ? 2 : name.startsWith(q) ? 1 : 0;
+  return band * 3 + tie;
 }
 
 function samePlace(a: GeoLocation, b: GeoLocation): boolean {
@@ -107,6 +138,14 @@ function samePlace(a: GeoLocation, b: GeoLocation): boolean {
   if (Math.abs(a.latitude - b.latitude) <= 0.15 && Math.min(delta, 360 - delta) <= 0.15) return true;
   return (['name', 'admin1', 'country'] as const).every(key =>
     normalizePlaceName(a[key] || '') === normalizePlaceName(b[key] || ''));
+}
+
+function distinct(ordered: GeoLocation[]): GeoLocation[] {
+  const kept: GeoLocation[] = [];
+  for (const loc of ordered) {
+    if (!kept.some(other => samePlace(other, loc))) kept.push(loc);
+  }
+  return kept;
 }
 
 export function rankAndDedupeLocations(results: GeoLocation[], query: string, limit = 6): GeoLocation[] {
@@ -119,12 +158,41 @@ export function rankAndDedupeLocations(results: GeoLocation[], query: string, li
     (b.population || 0) - (a.population || 0) ||
     Number(!!locationSubtitle(b)) - Number(!!locationSubtitle(a)) ||
     scoreLocation(b, query) - scoreLocation(a, query));
-  const kept: GeoLocation[] = [];
-  for (const loc of byQuality) {
-    if (!kept.some(other => samePlace(other, loc))) kept.push(loc);
-  }
+  const kept = distinct(byQuality);
   // Recents keep their original order after duplicate removal.
   const ordered = clean.filter(loc => kept.includes(loc));
   if (query) ordered.sort((a, b) => scoreLocation(b, query) - scoreLocation(a, query));
   return ordered.slice(0, Math.min(6, limit));
+}
+
+// A valid response containing only POIs is an empty search. A malformed
+// response is a provider failure, so callers can offer a retry instead.
+export function providerLocations(rows: unknown[], query: string, osm: boolean): GeoLocation[] | null {
+  const candidates = [];
+  let malformed = false;
+  for (const row of rows) {
+    if (!record(row)) {
+      malformed = true;
+      continue;
+    }
+    const kind = featureKind(row, osm);
+    if (kind === 'excluded') continue;
+    const location = kind === 'invalid' ? null : parseCandidate(row, osm, kind);
+    if (!location) {
+      malformed = true;
+      continue;
+    }
+    const importance = typeof row.importance === 'number' && Number.isFinite(row.importance)
+      ? row.importance : 0;
+    candidates.push({ location, importance, settlement: kind === 'settlement' });
+  }
+  if (!candidates.length && malformed) return null;
+  if (osm) {
+    // Deduplicate after ordering so a boundary never displaces a nearby town.
+    candidates.sort((a, b) => Number(b.settlement) - Number(a.settlement) || b.importance - a.importance);
+    return distinct(candidates.map(c => c.location)).slice(0, 6);
+  }
+  const populated = candidates.filter(c => c.settlement);
+  const selected = populated.length ? populated : candidates;
+  return rankAndDedupeLocations(selected.map(c => c.location), query);
 }

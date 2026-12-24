@@ -4,7 +4,7 @@ import { createSearchController, searchError, searchLocations, type SearchState 
 import { locationKey, locationSubtitle, normalizeQuery, parseLocation, rankAndDedupeLocations } from './geocoding';
 import type { GeoLocation } from '../types/weather';
 
-const paris = { id: '1', name: 'Paris', admin1: 'Texas', country: 'United States', latitude: 33.66, longitude: -95.55 };
+const paris = { feature_code: 'PPL', id: '1', name: 'Paris', admin1: 'Texas', country: 'United States', latitude: 33.66, longitude: -95.55 };
 let clock = Date.now();
 function tick(t: test.TestContext) {
   clock += 2000;
@@ -38,8 +38,8 @@ for (const [query, town, region, country] of [
       assert.equal(new Headers(options.headers).has('User-Agent'), false);
       if (requests.length === 1) return Response.json({ generationtime_ms: 1 });
       return Response.json([
-        { class: 'shop', lat: '30', lon: '40', address: { city: 'Shop' } },
-        { class: 'boundary', osm_type: 'relation', osm_id: 48, name: 'Ward 42', lat: '12.5', lon: '-10',
+        { class: 'shop', type: 'supermarket', lat: '30', lon: '40', address: { city: 'Shop' } },
+        { class: 'boundary', type: 'administrative', osm_type: 'relation', osm_id: 48, name: 'Ward 42', lat: '12.5', lon: '-10',
           address: { town, state: region, country }, display_name: 'Ward 42, 777777, junk' },
       ]);
     });
@@ -64,7 +64,7 @@ test('invalid coordinates, malformed or garbled names and empty addresses are ex
     assert.equal(parseLocation(row === null ? row : { ...paris, ...row }), null);
   }
   for (const lat of ['', ' ', '12oops', '0x10', '91', null]) {
-    assert.equal(parseLocation({ class: 'place', lat, lon: '2', address: { city: 'Name' } }, true), null);
+    assert.equal(parseLocation({ class: 'place', type: 'city', lat, lon: '2', address: { city: 'Name' } }, true), null);
   }
   assert.equal(parseLocation({ lat: '1', lon: '2', display_name: 'Ward 22, 12345' }, true), null);
   assert.ok(parseLocation({ ...paris, latitude: -90, longitude: 180 }));
@@ -165,4 +165,17 @@ test('query cache serves instant hits, expires after ten minutes and retains at 
   clock += 600001;
   await searchLocations('Cache 50');
   assert.equal(calls, 53);
+});
+
+test('POI-only results enable submitted fallback without reporting an upstream outage', async t => {
+  tick(t);
+  const replies = [
+    { results: [{ ...paris, name: 'City Heliport', feature_code: 'AIRH' }] },
+    [{ class: 'highway', type: 'motorway', address: { city: 'City' }, lat: '1', lon: '2' }],
+  ];
+  t.mock.method(globalThis, 'fetch', async () => Response.json(replies.shift()));
+  assert.deepEqual(await searchLocations('POI only', undefined, false), []);
+  assert.equal(replies.length, 1);
+  assert.deepEqual(await searchLocations('POI only'), []);
+  assert.equal(replies.length, 0);
 });

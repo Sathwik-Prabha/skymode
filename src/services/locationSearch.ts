@@ -1,5 +1,5 @@
 import type { GeoLocation } from '../types/weather';
-import { normalizeQuery, parseLocation, rankAndDedupeLocations, searchable } from '../utils/geocoding';
+import { normalizeQuery, providerLocations, searchable } from '../utils/geocoding';
 
 const primary = 'https://geocoding-api.open-meteo.com/v1/search';
 const fallback = 'https://nominatim.openstreetmap.org/search';
@@ -57,10 +57,9 @@ function decode(data: unknown, query: string, osm: boolean): GeoLocation[] {
     rows = 'results' in data ? data.results : [];
   }
   if (!Array.isArray(rows)) throw new Error(searchError);
-  const places = rows.map(row => parseLocation(row, osm)).filter(loc => loc !== null);
-  if (rows.length && !places.length) throw new Error(searchError);
-  const settlements = osm ? places.filter(p => p.featureCode === 'PPL') : [];
-  return rankAndDedupeLocations(settlements.length ? settlements : places, query);
+  const places = providerLocations(rows, query, osm);
+  if (!places) throw new Error(searchError);
+  return places;
 }
 
 // Public Nominatim permits user-submitted searches only, never autocomplete.
