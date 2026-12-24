@@ -18,7 +18,9 @@ export function searchable(query: string): boolean {
 
 export function normalizePlaceName(text: string): string {
   return cleanText(text).toLowerCase().normalize('NFD')
-    .replace(/([\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])\p{M}+/gu, '$1').normalize('NFC');
+    .replace(/([\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])\p{M}+/gu, '$1').normalize('NFC')
+    .replace(/[øłđðæœß]/g, ch => ({ ø: 'o', ł: 'l', đ: 'd', ð: 'd', æ: 'ae', œ: 'oe', ß: 'ss' })[ch]!)
+    .replace(/[\p{P}\p{S}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
 // Reject broken encodings rather than guessing a spelling or stripping native scripts.
@@ -37,7 +39,10 @@ function label(value: unknown): string {
 
 export function locationSubtitle(loc: GeoLocation): string {
   const seen = new Set(loc.name.split(',').map(normalizePlaceName));
-  return [loc.admin1, loc.country].flatMap(value => label(value).split(',')).filter(part => {
+  const district = normalizePlaceName(loc.admin2 ?? '');
+  const name = normalizePlaceName(loc.name);
+  const ownDistrict = district.startsWith(name + ' ') && adminSuffix.test(loc.admin2 ?? '');
+  return [ownDistrict ? undefined : loc.admin2, loc.admin1, loc.country].flatMap(value => label(value).split(',')).filter(part => {
     const key = normalizePlaceName(part);
     if (!key || seen.has(key)) return false;
     seen.add(key);
@@ -62,29 +67,9 @@ function coordinate(value: unknown, max: number, allowString: boolean): number |
 const settlements = new Set([
   'PPL', 'PPLA', 'PPLA2', 'PPLA3', 'PPLA4', 'PPLC', 'PPLG', 'PPLL', 'PPLR', 'PPLS', 'PPLX',
 ]);
-const administrative = new Set(['PCLI', 'ADM1', 'ADM2']);
-const placeTypes = new Set(['city', 'town', 'village', 'hamlet', 'municipality', 'suburb', 'quarter', 'island']);
+const administrative = new Set(['PCLI', 'ADM1', 'ADM2', 'ADM3', 'ADM4']);
+const landmarks = new Set(['ISL', 'ISLET', 'MT', 'MTS', 'PK', 'HLL', 'HLLS', 'PRK', 'MNMT', 'HST', 'CSTL', 'ATOL']);
 const adminSuffix = /\s+(?:mandal|tehsil|taluk|subdistrict|municipality|district)$/iu;
-
-function featureKind(row: Record<string, unknown>, osm: boolean) {
-  if (osm) {
-    if (typeof row.class !== 'string' || typeof row.type !== 'string') return 'invalid';
-    if (row.class === 'place' && placeTypes.has(row.type)) return 'settlement';
-    if (row.class === 'boundary' && row.type === 'administrative') return 'admin';
-  } else {
-    if (typeof row.feature_code !== 'string') return 'invalid';
-    if (settlements.has(row.feature_code)) return 'settlement';
-    if (administrative.has(row.feature_code)) return 'admin';
-  }
-  return 'excluded';
-}
-
-export function parseLocation(value: unknown, osm = false): GeoLocation | null {
-  if (!record(value)) return null;
-  const kind = featureKind(value, osm);
-  if (kind === 'excluded' || kind === 'invalid') return null;
-  return parseCandidate(value, osm, kind);
-}
 
 function parseCandidate(
   value: Record<string, unknown>, osm: boolean, kind: 'settlement' | 'admin',
@@ -116,105 +101,187 @@ function parseCandidate(
   return {
     id: osm ? ['osm', osmType, numericId || fallback].join('_') : numericId || 'geo_' + fallback,
     name, latitude, longitude, admin1: admin1 || undefined, country, countryCode, population,
+    admin2: (osm ? [address.county, address.parent_city].map(label).find(x =>
+      !!x && !normalizePlaceName(x).startsWith(normalizePlaceName(name) + ' ')) : label(value.admin2)) || undefined,
+    elevation: typeof value.elevation === 'number' && Number.isFinite(value.elevation) ? value.elevation : undefined,
+    osmAttribution: osm || undefined,
+    placeRank: typeof value.placeRank === 'number' ? value.placeRank : placeHierarchy(label(value.feature_code)),
     timezone: typeof value.timezone === 'string' ? value.timezone : undefined,
     featureCode: osm ? (kind === 'settlement' ? 'PPL' : undefined) : label(value.feature_code),
   };
 }
 
-// An English name can be a better match than a literal prefix in another
-// language. Keep provider order for ties and compare spelling only within a
-// population band. Missing population alone provides no spelling evidence.
-export function scoreLocation(loc: GeoLocation, query: string): number {
-  const feature = loc.featureCode;
-  const boost = feature === 'PPLC' ? 6 : feature === 'PPLA' ? 4 : feature === 'PPL' ? 1 : 0;
-  if (!loc.population) return boost;
-  const band = Math.floor(Math.log2(loc.population + 1));
-  const q = normalizePlaceName(query.split(',')[0]);
-  const name = normalizePlaceName(loc.name);
-  const tie = name === q ? 2 : name.startsWith(q) ? 1 : 0;
-  return band * 3 + boost + tie;
+
+const osmHierarchy: Record<string, number> = {
+  city: 5, town: 4, municipality: 3, village: 3, hamlet: 2, suburb: 2, quarter: 2,
+  locality: 1, neighbourhood: 1, island: 1,
+};
+
+function placeHierarchy(code: string): number {
+  if (/^PPL[ACG]$/.test(code)) return 5;
+  if (/^PPLA[2-4]$/.test(code)) return 4;
+  return settlements.has(code) ? 3 : 0;
 }
 
-function samePlace(a: GeoLocation, b: GeoLocation): boolean {
-  const delta = Math.abs(a.longitude - b.longitude);
-  if (Math.abs(a.latitude - b.latitude) <= 0.15 && Math.min(delta, 360 - delta) <= 0.15) return true;
-  return (['name', 'admin1', 'country'] as const).every(key =>
-    normalizePlaceName(a[key] || '') === normalizePlaceName(b[key] || ''));
+type Point = Pick<GeoLocation, 'latitude' | 'longitude'>;
+
+export function distanceKm(a: Point, b: Point): number {
+  const rad = Math.PI / 180;
+  const value = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2 +
+    Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) *
+    Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, value)));
+}
+
+function mergePlace(a: GeoLocation, b: GeoLocation): GeoLocation {
+  const aOsm = a.id.startsWith('osm_');
+  const bOsm = b.id.startsWith('osm_');
+  const aPop = a.population ?? 0;
+  const bPop = b.population ?? 0;
+  const preferB = bPop > aPop ||
+    (bPop === aPop && ((b.placeRank ?? 0) > (a.placeRank ?? 0) ||
+      ((b.placeRank ?? 0) === (a.placeRank ?? 0) && aOsm && !bOsm)));
+  const [base, other] = preferB ? [b, a] : [a, b];
+  const osm = aOsm !== bOsm ? (aOsm ? a : b) : null;
+  return {
+    ...base,
+    admin1: osm?.admin1 || base.admin1 || other.admin1,
+    admin2: osm?.admin2 || base.admin2 || other.admin2,
+    country: base.country || other.country,
+    countryCode: base.countryCode || other.countryCode,
+    population: base.population ?? other.population,
+    elevation: base.elevation ?? other.elevation,
+    timezone: base.timezone ?? other.timezone,
+    osmAttribution: base.osmAttribution || other.osmAttribution,
+  };
 }
 
 export function distinct(ordered: GeoLocation[]): GeoLocation[] {
   const kept: GeoLocation[] = [];
   for (const loc of ordered) {
-    if (!kept.some(other => samePlace(other, loc))) kept.push(loc);
+    const key = normalizePlaceName(loc.name);
+    const id = kept.findIndex(other => key === normalizePlaceName(other.name) && distanceKm(other, loc) <= 12);
+    if (id < 0) kept.push(loc);
+    else kept[id] = mergePlace(kept[id], loc);
   }
   return kept;
 }
 
-export function rankAndDedupeLocations(results: GeoLocation[], query: string, limit = 6): GeoLocation[] {
+function queryParts(query: string) {
+  return query.split(',').map(normalizePlaceName).filter(Boolean);
+}
+
+export function matchTier(loc: GeoLocation, query: string): number {
+  const [name] = queryParts(query);
+  const actual = normalizePlaceName(loc.name);
+  if (actual === name) return 0;
+  if (name && actual.startsWith(name)) return 1;
+  return 2;
+}
+
+export function matchesQualifier(loc: GeoLocation, query: string): boolean {
+  const [, ...qualifiers] = queryParts(query);
+  const region = [loc.admin2, loc.admin1, loc.country, loc.countryCode].filter(Boolean).join(' ');
+  const context = ' ' + normalizePlaceName(region) + ' ';
+  return qualifiers.every(qualifier => context.includes(' ' + qualifier + ' '));
+}
+
+export function rankAndDedupeLocations(results: GeoLocation[], query: string, limit = 12): GeoLocation[] {
+  const [name, ...qualifiers] = queryParts(query);
   const clean = results.flatMap(loc => {
-    const name = label(loc.name);
-    if (!name || coordinate(loc.latitude, 90, false) === null || coordinate(loc.longitude, 180, false) === null) return [];
-    return [{ ...loc, name, admin1: label(loc.admin1) || undefined, country: label(loc.country) }];
+    const cleaned = label(loc.name);
+    if (!cleaned || coordinate(loc.latitude, 90, false) === null || coordinate(loc.longitude, 180, false) === null) return [];
+    return [{ ...loc, name: cleaned }];
   });
-  const byQuality = [...clean].sort((a, b) =>
-    (b.population || 0) - (a.population || 0) ||
-    Number(!!locationSubtitle(b)) - Number(!!locationSubtitle(a)) ||
-    scoreLocation(b, query) - scoreLocation(a, query));
-  const kept = distinct(byQuality);
-  // Recents keep their original order after duplicate removal.
-  const ordered = clean.filter(loc => kept.includes(loc));
-  if (query) ordered.sort((a, b) => scoreLocation(b, query) - scoreLocation(a, query));
-  return ordered.slice(0, Math.min(6, limit));
+  const merged = distinct(clean);
+  if (!name) return merged.slice(0, limit);
+  merged.sort((a, b) =>
+    (qualifiers.length ? Number(matchesQualifier(b, query)) - Number(matchesQualifier(a, query)) : 0) ||
+    matchTier(a, query) - matchTier(b, query) ||
+    (b.population ?? 0) - (a.population ?? 0) ||
+    (b.placeRank ?? placeHierarchy(b.featureCode ?? '')) - (a.placeRank ?? placeHierarchy(a.featureCode ?? '')));
+  const top = merged.slice(0, limit);
+  // Keep one high-quality alternate when exact/prefix hits fill the dropdown.
+  if (top.length === limit && !top.some(loc => matchTier(loc, query) === 2)) {
+    const alternate = merged.find(loc => matchTier(loc, query) === 2 && (loc.population ?? 0) >= 10_000 &&
+      (!qualifiers.length || matchesQualifier(loc, query)));
+    if (alternate) top[top.length - 1] = alternate;
+  }
+  return top;
 }
 
-// A valid response containing only POIs is an empty search. A malformed
-// response is a provider failure, so callers can offer a retry instead.
-export function providerLocations(rows: unknown[], query: string, osm: boolean): GeoLocation[] | null {
-  const candidates = [];
-  let malformed = false;
-  for (const row of rows) {
-    if (!record(row)) {
-      malformed = true;
-      continue;
-    }
-    const kind = featureKind(row, osm);
-    if (kind === 'excluded') continue;
-    const location = kind === 'invalid' ? null : parseCandidate(row, osm, kind);
-    if (!location) {
-      malformed = true;
-      continue;
-    }
-    const importance = typeof row.importance === 'number' && Number.isFinite(row.importance)
-      ? row.importance : 0;
-    candidates.push({ location, importance, settlement: kind === 'settlement' });
-  }
-  if (!candidates.length && malformed) return null;
-  if (osm) {
-    // Deduplicate after ordering so a boundary never displaces a nearby town.
-    candidates.sort((a, b) => Number(b.settlement) - Number(a.settlement) || b.importance - a.importance);
-    return distinct(candidates.map(c => c.location)).slice(0, 6);
-  }
-  const populated = candidates.filter(c => c.settlement);
-  const selected = populated.length ? populated : candidates;
-  return rankAndDedupeLocations(selected.map(c => c.location), query);
+export function parseCoordinates(raw: string): GeoLocation | null {
+  const pair = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*(?:,\s*|\s+)[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+  const input = raw.trim();
+  if (!pair.test(input)) return null;
+  const [latitude, longitude] = input.split(/[,\s]+/).map(Number);
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { id: 'coordinates_' + latitude + '_' + longitude, name: latitude + ', ' + longitude, latitude, longitude, country: '' };
 }
 
-// Adapt only settlement metadata. Photon GeoJSON uses longitude first and
-// its parent city is not necessarily the name of the matched feature.
-export function photonLocations(data: unknown, query: string): GeoLocation[] | null {
-  if (!record(data) || !Array.isArray(data.features)) return null;
-  const rows = data.features.map((feature: unknown) => {
-    if (!record(feature) || !record(feature.properties) || !record(feature.geometry)) return null;
+export function openMeteoLocations(data: unknown): GeoLocation[] {
+  if (!record(data) || data.error || (data.results !== undefined && !Array.isArray(data.results))) {
+    throw new Error('Invalid Open-Meteo geocoding response');
+  }
+  return ((data.results ?? []) as unknown[]).flatMap(row => {
+    if (!record(row) || typeof row.feature_code !== 'string') return [];
+    const code = row.feature_code;
+    if (![settlements, administrative, landmarks].some(set => set.has(code))) return [];
+    return parseCandidate(row, false, settlements.has(code) ? 'settlement' : 'admin') ?? [];
+  });
+}
+
+export function photonLocations(data: unknown): GeoLocation[] {
+  if (!record(data) || !Array.isArray(data.features)) throw new Error('Invalid Photon response');
+  return data.features.flatMap((feature: unknown) => {
+    if (!record(feature) || !record(feature.properties) || !record(feature.geometry)) return [];
     const { type, coordinates } = feature.geometry;
     if (type !== 'Point' || !Array.isArray(coordinates) ||
-        typeof coordinates[0] !== 'number' || typeof coordinates[1] !== 'number') return null;
+        typeof coordinates[0] !== 'number' || typeof coordinates[1] !== 'number') return [];
     const p = feature.properties;
+    if (p.type === 'house' || p.type === 'street' || p.osm_key === 'highway' ||
+        p.osm_key === 'building' || p.osm_key === 'aeroway' ||
+        (p.osm_key === 'railway' && p.osm_value === 'station')) return [];
     const osmType = p.osm_type === 'N' ? 'node' : p.osm_type === 'W' ? 'way' : p.osm_type === 'R' ? 'relation' : p.osm_type;
-    return {
-      class: p.osm_key, type: p.osm_value, name: p.name, osm_type: osmType, osm_id: p.osm_id,
-      lon: coordinates[0], lat: coordinates[1], importance: p.importance,
-      address: { state: p.state, region: p.region, county: p.county, country: p.country, country_code: p.countrycode },
-    };
+    const rank = p.osm_key === 'place' && typeof p.osm_value === 'string' ? osmHierarchy[p.osm_value] ?? 0 : 0;
+    return parseCandidate({
+      name: p.name, osm_type: osmType, osm_id: p.osm_id, placeRank: rank,
+      lon: coordinates[0], lat: coordinates[1],
+      address: { state: p.state, region: p.region, county: p.county, parent_city: p.city, country: p.country, country_code: p.countrycode },
+    }, true, p.osm_key === 'boundary' ? 'admin' : 'settlement') ?? [];
   });
-  return providerLocations(rows, query, true);
+}
+
+export function geocodingUrls(query: string) {
+  const openMeteo = new URL('https://geocoding-api.open-meteo.com/v1/search');
+  openMeteo.search = new URLSearchParams({ name: query, count: '10', language: 'en' }).toString();
+  const photon = new URL('https://photon.komoot.io/api');
+  photon.search = new URLSearchParams({ q: query, limit: '12', lang: 'en' }).toString();
+  for (const layer of ['locality', 'district', 'city', 'county', 'state', 'country', 'other']) {
+    photon.searchParams.append('layer', layer);
+  }
+  return { openMeteo: openMeteo.href, photon: photon.href };
+}
+
+export async function searchPlaceProviders(
+  query: string,
+  fetchJson: (url: string) => Promise<unknown>,
+): Promise<GeoLocation[]> {
+  const urls = geocodingUrls(query);
+  const requests = [
+    fetchJson(urls.openMeteo).then(openMeteoLocations),
+    fetchJson(urls.photon).then(photonLocations),
+  ];
+  // Include provider records indexed under a singular landform name.
+  const singular = query.replace(/\b(hills|peaks|mountains|lakes)(?=\s*(?:,|$))/i, word => word.slice(0, -1));
+  if (singular !== query) {
+    requests.push(fetchJson(geocodingUrls(singular).photon).then(photonLocations));
+  }
+  const responses = await Promise.allSettled(requests);
+  const results = responses.flatMap(response => response.status === 'fulfilled' ? response.value : []);
+  const ranked = rankAndDedupeLocations(results, query);
+  if (!ranked.length && responses.some(response => response.status === 'rejected')) {
+    throw new Error('Place lookup service unavailable');
+  }
+  return ranked;
 }

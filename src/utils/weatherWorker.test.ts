@@ -77,8 +77,9 @@ test('short follow-ups keep dashboard data separate and every lookup gets a matc
     }
     if (u.hostname === 'geocoding-api.open-meteo.com') {
       const name = u.searchParams.get('name')!;
-      return Response.json({ results: [{ name, latitude: name.charCodeAt(0), longitude: 4 }] });
+      return Response.json({ results: [{ name, feature_code: 'PPL', latitude: name.charCodeAt(0), longitude: 4 }] });
     }
+    if (u.hostname === 'photon.komoot.io') return Response.json({ features: [] });
     if (u.hostname === 'air-quality-api.open-meteo.com') {
       return Response.json({ current: { us_aqi: 30, pm2_5: 3, pm10: 9 } });
     }
@@ -125,11 +126,11 @@ test('geocoder outage, empty results and ambiguous cities are distinct', async t
         functionCall: { name: 'get_city_weather', args: { city } },
       })));
     }
-    if (u.hostname === 'nominatim.openstreetmap.org') return Response.json([]);
+    if (u.hostname === 'photon.komoot.io') return Response.json({ features: [] });
     if (u.searchParams.get('name') === 'Offline') return new Response('', { status: 503 });
     if (u.searchParams.get('name') === 'Missing') return Response.json({ results: [] });
     return Response.json({ results: [1, 2].map(latitude => ({
-      name: 'Springfield', admin1: 'State ' + latitude, latitude, longitude: 1,
+      name: 'Springfield', feature_code: 'PPL', admin1: 'State ' + latitude, latitude, longitude: 1,
     })) });
   });
   assert.equal((await send('{"message":"Compare"}')).status, 200);
@@ -146,4 +147,45 @@ test('best-effort per-IP throttle returns 429 with a retry interval', async () =
   const res = await send('{}', headers);
   assert.equal(res.status, 429);
   assert.ok(Number(res.headers.get('Retry-After')) > 0);
+});
+
+test('Worker looks up the exact town when a nearby alias has a larger population', async t => {
+  const geocoders: string[] = [];
+  const forecasts: URL[] = [];
+  const lookups: any[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const u = new URL(url);
+    if (u.hostname === 'generativelanguage.googleapis.com') {
+      const last = JSON.parse(String(init.body)).contents.at(-1);
+      if (last.parts[0].functionResponse) {
+        lookups.push(...last.parts.map((part: any) => part.functionResponse.response));
+        return reply([{ text: 'Forecast ready' }]);
+      }
+      return reply(['Tirumala', 'Araku Valley', '13.6833, 79.3472'].map(city => ({
+        functionCall: { name: 'get_city_weather', args: { city } },
+      })));
+    }
+    if (u.hostname === 'geocoding-api.open-meteo.com') {
+      geocoders.push(u.hostname);
+      const name = u.searchParams.get('name');
+      return Response.json({ results: name === 'Tirumala' ? [
+        { name: 'Tirupati', feature_code: 'PPL', latitude: 13.63551, longitude: 79.41989, population: 295323 },
+        { name: 'Tirumala', feature_code: 'PPL', latitude: 13.68333, longitude: 79.35, population: 18013 },
+      ] : [] });
+    }
+    if (u.hostname === 'photon.komoot.io') {
+      geocoders.push(u.hostname);
+      return Response.json({ features: u.searchParams.get('q') === 'Araku Valley' ? [{
+        properties: { name: 'Araku Valley', type: 'city', osm_key: 'place', osm_value: 'town' },
+        geometry: { type: 'Point', coordinates: [82.8805825, 18.323442] },
+      }] : [] });
+    }
+    if (u.hostname === 'air-quality-api.open-meteo.com') return Response.json({ current: { us_aqi: 30 } });
+    forecasts.push(u);
+    return Response.json({ current: { temperature_2m: 15 }, daily: { time: [] } });
+  });
+  assert.equal((await send('{"message":"Weather in those places"}')).status, 200);
+  assert.deepEqual(geocoders.sort(), ['geocoding-api.open-meteo.com', 'geocoding-api.open-meteo.com', 'photon.komoot.io', 'photon.komoot.io']);
+  assert.deepEqual(lookups.map(place => place.location), ['Tirumala', 'Araku Valley', '13.6833, 79.3472']);
+  assert.deepEqual(forecasts.map(url => url.searchParams.get('latitude')).sort(), ['13.6833', '13.68333', '18.323442']);
 });

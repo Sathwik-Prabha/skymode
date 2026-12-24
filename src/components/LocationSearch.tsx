@@ -21,7 +21,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
   onUseCurrentLocation,
   geolocating = false,
   recentLocations,
-  placeholder = 'Search any city or region...',
+  placeholder = 'Search places or coordinates…',
   autoFocus = false,
   compact = false,
   label = 'Search city',
@@ -231,7 +231,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
               <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{searchError}</span>
               <button type="button" className="font-semibold underline" onClick={() => search.start(query, true)}>
-                Search OpenStreetMap
+                Retry
               </button>
             </div>
           )}
@@ -272,18 +272,10 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
             </div>
           )}
 
-          {(status === 'submit' || visibleItems.some(loc => loc.id.startsWith('osm_'))) && (
+          {(visibleItems.some(loc => loc.osmAttribution || loc.id.startsWith('osm_'))) && (
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
               className="block px-4 py-1 text-[11px] underline">© OpenStreetMap contributors</a>
           )}
-          {status === 'submit' && (
-            <button type="button" onClick={() => search.start(query, true)}
-              className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-medium [overflow-wrap:anywhere] hover:bg-white/15">
-              <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
-              Search OpenStreetMap for “{normalizeQuery(query)}”
-            </button>
-          )}
-
           {status === 'ready' && results.length === 0 && (
             <div role="status" className="px-4 py-4 text-xs [overflow-wrap:anywhere]">
               No locations found for “{normalizeQuery(query)}”. Try adding a region or country.
@@ -318,14 +310,14 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
                       </div>
                     </div>
                   </div>
-                  <div className="hidden sm:block text-right shrink-0">
+                  <div className="text-right shrink-0">
                     {loc.countryCode && (
                       <div className="font-mono-num text-[11px] font-medium text-slate-500 dark:text-slate-400">
                         {loc.countryCode}
                       </div>
                     )}
                     <div className="font-mono-num text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                      {loc.latitude.toFixed(1)}°, {loc.longitude.toFixed(1)}°
+                      {loc.latitude.toFixed(4)}°, {loc.longitude.toFixed(4)}°
                     </div>
                   </div>
                 </button>

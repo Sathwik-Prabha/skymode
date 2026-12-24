@@ -26,9 +26,10 @@ export function isLocation(value: unknown): value is GeoLocation {
     ['admin1', 'admin2', 'countryCode', 'timezone', 'featureCode'].every(
       key => value[key] === undefined || typeof value[key] === 'string'
     ) &&
-    ['population', 'locationAccuracyMeters'].every(
+    ['population', 'locationAccuracyMeters', 'elevation', 'placeRank'].every(
       key => value[key] === undefined || Number.isFinite(value[key])
     ) &&
+    (value.osmAttribution === undefined || typeof value.osmAttribution === 'boolean') &&
     (value.isCurrentLocation === undefined || typeof value.isCurrentLocation === 'boolean');
 }
 

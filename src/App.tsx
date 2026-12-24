@@ -152,6 +152,7 @@ function getDefaultPrefs(): UserPreferences {
 // Persist last selected city across refresh, incl. geolocation town.
 // Coordinates rounded to ~1km so precise GPS is never stored.
 function persistableLocation(loc: GeoLocation): GeoLocation {
+  if (!loc.isCurrentLocation && loc.id.startsWith('coordinates_')) return loc;
   return {
     ...loc,
     latitude: Math.round(loc.latitude * 100) / 100,

@@ -15,6 +15,9 @@ const memoryCache = new Map<string, WeatherBundle>();
 export { DEFAULT_CITIES } from '../utils/cities';
 
 function cacheKeyFor(location: GeoLocation): string {
+  if (!location.isCurrentLocation && location.id.startsWith('coordinates_')) {
+    return CACHE_PREFIX + location.id;
+  }
   // Round to 2 decimals (~1km) for cache key so precise coordinates are not stored verbatim
   const lat = location.latitude.toFixed(2);
   const lon = location.longitude.toFixed(2);

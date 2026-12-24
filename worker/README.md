@@ -3,7 +3,7 @@
 Why: GitHub Pages is static, so Weather AI needs this tiny backend to hold the Gemini key secretly. Never put the key in frontend code or chat.
 
 ## Deploy (when Sathwik approves)
-1. Cloudflare dashboard (free account) -> Workers & Pages -> Create Worker -> paste `weather-chat-worker.js` -> Deploy.
+1. From the repository root, run `npx wrangler deploy worker/weather-chat-worker.js --name skymode-weather-ai --compatibility-date 2026-12-24`. Wrangler bundles the geocoding module shared with the UI.
 2. Worker -> Settings -> Variables and Secrets -> add secret `GEMINI_API_KEY` (Sathwik enters it himself in Cloudflare only).
 3. Copy the worker URL, e.g. `https://skymode-weather.<account>.workers.dev`.
 4. GitHub repo -> Settings -> Secrets and variables -> Actions -> **Variables** tab (not Secrets; the URL is public) -> New variable `VITE_WEATHER_API_URL` = worker base URL only, no path (frontend appends /api/weather-chat).

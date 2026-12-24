@@ -35,6 +35,9 @@ export interface GeoLocation {
   admin1?: string;
   admin2?: string;
   population?: number;
+  elevation?: number;
+  placeRank?: number;
+  osmAttribution?: boolean;
   country: string;
   countryCode?: string;
   latitude: number;
