@@ -1,8 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Loader2, MapPin, Navigation, Search, X, Clock, AlertCircle } from 'lucide-react';
 import type { GeoLocation } from '../types/weather';
-import { createSearchController, searchError, type SearchState } from '../services/locationSearch';
-import { locationKey, locationSubtitle, normalizeQuery, rankAndDedupeLocations } from '../utils/geocoding';
+import { createSearchController, idleSuggestions, searchError, type SearchState } from '../services/locationSearch';
+import { locationKey, locationSubtitle, normalizeQuery } from '../utils/geocoding';
 
 interface LocationSearchProps {
   onSelect: (location: GeoLocation) => void;
@@ -64,7 +64,9 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
   }, [search]);
 
   const showingRecent = status === 'idle';
-  const visibleItems = showingRecent ? rankAndDedupeLocations(recentLocations, '') : results;
+  const { items: visibleItems, popularCount } = showingRecent
+    ? idleSuggestions(query, recentLocations, !!onUseCurrentLocation)
+    : { items: results, popularCount: 0 };
   const Icon = showingRecent ? Clock : MapPin;
 
   const handleChoose = (loc: GeoLocation) => {
@@ -229,12 +231,35 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
               <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{searchError}</span>
               <button type="button" className="font-semibold underline" onClick={() => search.start(query, true)}>
-                Retry
+                Search OpenStreetMap
               </button>
             </div>
           )}
 
-          {showingRecent && (
+          {popularCount > 0 && (
+            <div className="px-2 py-2">
+              <div className="px-2 pb-2 text-xs font-semibold">Popular cities</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {visibleItems.slice(0, popularCount).map((loc, idx) => (
+                  <button
+                    key={locationKey(loc)}
+                    id={listboxId + '-opt-' + idx}
+                    role="option"
+                    aria-selected={activeIndex === idx}
+                    type="button"
+                    onClick={() => handleChoose(loc)}
+                    title={[loc.name, locationSubtitle(loc)].filter(Boolean).join(', ')}
+                    className="flex items-center justify-between gap-1 bg-current/5 px-3 py-2.5 text-sm font-medium hover:bg-current/10 aria-selected:ring-2 aria-selected:ring-current"
+                  >
+                    {loc.name}
+                    <span className="text-[11px] opacity-70">{loc.countryCode}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {showingRecent && (!popularCount || visibleItems.length > popularCount) && (
             <div className="px-4 py-2 text-xs">
               {visibleItems.length ? 'Recent searches' : 'Type at least 2 letters or digits to search worldwide.'}
             </div>
@@ -247,6 +272,10 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
             </div>
           )}
 
+          {(status === 'submit' || visibleItems.some(loc => loc.id.startsWith('osm_'))) && (
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
+              className="block px-4 py-1 text-[11px] underline">© OpenStreetMap contributors</a>
+          )}
           {status === 'submit' && (
             <button type="button" onClick={() => search.start(query, true)}
               className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-medium [overflow-wrap:anywhere] hover:bg-white/15">
@@ -261,9 +290,9 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
             </div>
           )}
 
-          {visibleItems.length > 0 && (
+          {visibleItems.length > popularCount && (
             <div className="py-1.5">
-              {visibleItems.map((loc, idx) => (
+              {visibleItems.map((loc, idx) => idx >= popularCount && (
                 <button
                   key={locationKey(loc)}
                   id={`${listboxId}-opt-${idx}`}
@@ -302,10 +331,6 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
                 </button>
               ))}
             </div>
-          )}
-          {(status === 'submit' || visibleItems.some(loc => loc.id.startsWith('osm_'))) && (
-            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
-              className="block px-4 py-1 text-[11px] underline">© OpenStreetMap contributors</a>
           )}
         </div>
       )}

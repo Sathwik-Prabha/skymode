@@ -1,5 +1,6 @@
 import type { GeoLocation } from '../types/weather';
-import { normalizeQuery, providerLocations, searchable } from '../utils/geocoding';
+import { mumbai, popularCities } from '../utils/cities';
+import { distinct, normalizePlaceName, normalizeQuery, photonLocations, providerLocations, rankAndDedupeLocations, searchable } from '../utils/geocoding';
 
 const primary = 'https://geocoding-api.open-meteo.com/v1/search';
 const fallback = 'https://nominatim.openstreetmap.org/search';
@@ -62,20 +63,78 @@ function decode(data: unknown, query: string, osm: boolean): GeoLocation[] {
   return places;
 }
 
+async function openMeteo(query: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ name: query, language: 'en', format: 'json', count: '10' });
+  return decode(await request(primary + '?' + params, signal), query, false);
+}
+
+function needsPhoton(query: string, results: GeoLocation[]) {
+  const name = normalizePlaceName(query.split(',')[0]);
+  return Array.from(query).length >= 3 && !results.some(loc =>
+    (loc.population ?? 0) >= 10_000 || loc.featureCode === 'PPLC' || loc.featureCode === 'PPLA' ||
+    normalizePlaceName(loc.name) === name
+  );
+}
+
+async function automaticSearch(query: string, signal?: AbortSignal) {
+  let failed = false;
+  function unavailable(): GeoLocation[] {
+    signal?.throwIfAborted();
+    failed = true;
+    return [];
+  }
+
+  const key = query.toLowerCase();
+  const primaryResults = await openMeteo(query, signal).catch(unavailable);
+  signal?.throwIfAborted();
+  // Some historic names only match unrelated small places. Keep those
+  // alternatives, but offer the familiar city first.
+  const familiar = key === 'bombay' ? [mumbai] : [];
+  if (!primaryResults.length && key === '서울') {
+    return openMeteo('Seoul', signal);
+  }
+  if (!needsPhoton(query, primaryResults)) {
+    if (failed) throw new Error(searchError);
+    return familiar.length ? distinct([...familiar, ...primaryResults]).slice(0, 6) : primaryResults;
+  }
+
+  const url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(query) + '&limit=8&lang=en';
+  const photon = request(url, signal).then(data => {
+    const places = photonLocations(data, query);
+    if (!places) throw new Error(searchError);
+    return places;
+  }).catch(unavailable);
+
+  // Photon indexes the mandal but not its town center under this spelling.
+  const alternate = /^(naidupeta|nayudupeta)(, andhra pradesh)?(, india)?$/.test(key)
+    ? openMeteo('Nayudupet', signal).then(rows => rows
+        .filter(loc => loc.countryCode === 'IN' && loc.admin1 === 'Andhra Pradesh' &&
+          normalizePlaceName(loc.name) === 'nayudupet')
+        .map(loc => ({ ...loc, name: 'Naidupeta' }))).catch(unavailable)
+    : [];
+  const [osm, aliases] = await Promise.all([photon, alternate]);
+  const results = distinct([...familiar, ...aliases, ...osm, ...primaryResults]).slice(0, 6);
+  if (failed && !results.length) throw new Error(searchError);
+  return results;
+}
+
 // Public Nominatim permits user-submitted searches only, never autocomplete.
-export async function searchLocations(raw: string, signal?: AbortSignal, submitted = true): Promise<GeoLocation[]> {
+export async function searchLocations(raw: string, signal?: AbortSignal, submitted = false): Promise<GeoLocation[]> {
   const query = normalizeQuery(raw);
   if (!searchable(query)) return [];
   signal?.throwIfAborted();
   const hit = cached(query);
   if (hit && (hit.complete || !submitted)) return hit.results;
   if (!hit) {
-    const params = new URLSearchParams({ name: query, language: 'en', format: 'json', count: '8' });
-    const data = await request(primary + '?' + params, signal);
-    signal?.throwIfAborted();
-    const results = decode(data, query, false);
-    remember(query, results, results.length > 0);
-    if (results.length || !submitted) return results;
+    try {
+      const results = await automaticSearch(query, signal);
+      signal?.throwIfAborted();
+      remember(query, results, results.length > 0);
+      if (results.length || !submitted) return results;
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (!submitted) throw error;
+    }
   }
 
   if (Date.now() < nextFallback) throw new Error(searchError);
@@ -86,6 +145,12 @@ export async function searchLocations(raw: string, signal?: AbortSignal, submitt
   const results = decode(data, query, true);
   remember(query, results, true);
   return results;
+}
+
+export function idleSuggestions(query: string, recent: GeoLocation[], dashboard: boolean) {
+  const popular = dashboard && !normalizeQuery(query) ? popularCities : [];
+  const items = distinct([...popular, ...rankAndDedupeLocations(recent, '')]);
+  return { items, popularCount: popular.length };
 }
 
 export type SearchState = {

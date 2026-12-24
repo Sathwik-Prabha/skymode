@@ -12,38 +12,7 @@ const MAX_STALE_MS = 6 * 60 * 60 * 1000; // allow stale fallback up to 6 hours i
 
 const memoryCache = new Map<string, WeatherBundle>();
 
-export const DEFAULT_CITIES: GeoLocation[] = [
-  {
-    id: '5128581',
-    name: 'New York',
-    admin1: 'New York',
-    country: 'United States',
-    countryCode: 'US',
-    latitude: 40.71427,
-    longitude: -74.00597,
-    timezone: 'America/New_York',
-  },
-  {
-    id: '1850147',
-    name: 'Tokyo',
-    admin1: 'Tokyo',
-    country: 'Japan',
-    countryCode: 'JP',
-    latitude: 35.6895,
-    longitude: 139.69171,
-    timezone: 'Asia/Tokyo',
-  },
-  {
-    id: '2643743',
-    name: 'London',
-    admin1: 'England',
-    country: 'United Kingdom',
-    countryCode: 'GB',
-    latitude: 51.50853,
-    longitude: -0.12574,
-    timezone: 'Europe/London',
-  },
-];
+export { DEFAULT_CITIES } from '../utils/cities';
 
 function cacheKeyFor(location: GeoLocation): string {
   // Round to 2 decimals (~1km) for cache key so precise coordinates are not stored verbatim

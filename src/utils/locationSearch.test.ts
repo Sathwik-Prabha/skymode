@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSearchController, searchError, searchLocations, type SearchState } from '../services/locationSearch';
+import { createSearchController, idleSuggestions, searchError, searchLocations, type SearchState } from '../services/locationSearch';
 import { locationKey, locationSubtitle, normalizeQuery, parseLocation, rankAndDedupeLocations } from './geocoding';
 import type { GeoLocation } from '../types/weather';
 
@@ -21,7 +21,7 @@ test('normalizes Unicode, punctuation and invisible characters and skips unusabl
   assert.equal(Array.from(normalizeQuery('𠮷'.repeat(110))).length, 100);
   await searchLocations('  東\u0000京  ');
   const request = new URL(String(fn.mock.calls[0].arguments[0]));
-  assert.deepEqual(Object.fromEntries(request.searchParams), { name: '東京', count: '8', language: 'en', format: 'json' });
+  assert.deepEqual(Object.fromEntries(request.searchParams), { name: '東京', count: '10', language: 'en', format: 'json' });
 });
 
 for (const [query, town, region, country] of [
@@ -36,7 +36,8 @@ for (const [query, town, region, country] of [
     t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
       requests.push(url);
       assert.equal(new Headers(options.headers).has('User-Agent'), false);
-      if (requests.length === 1) return Response.json({ generationtime_ms: 1 });
+      if (url.includes('photon.komoot.io')) return Response.json({ features: [] });
+      if (url.includes('geocoding-api.open-meteo.com')) return Response.json({ generationtime_ms: 1 });
       return Response.json([
         { class: 'shop', type: 'supermarket', lat: '30', lon: '40', address: { city: 'Shop' } },
         { class: 'boundary', type: 'administrative', osm_type: 'relation', osm_id: 48, name: 'Ward 42', lat: '12.5', lon: '-10',
@@ -44,15 +45,17 @@ for (const [query, town, region, country] of [
       ]);
     });
     assert.deepEqual(await searchLocations(query, undefined, false), []);
-    assert.equal(requests.length, 1);
-    const results = await searchLocations(query);
-    assert.equal(requests.length, 2);
-    assert.equal(requests[1], 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&accept-language=en&limit=8&q=' + encodeURIComponent(query));
+    assert.ok(requests.some(url => url.includes('photon.komoot.io')));
+    assert.ok(!requests.some(url => url.includes('nominatim')));
+    const count = requests.length;
+    const results = await searchLocations(query, undefined, true);
+    assert.equal(requests.length, count + 1);
+    assert.equal(requests.at(-1), 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&accept-language=en&limit=8&q=' + encodeURIComponent(query));
     assert.equal(results.length, 1);
     assert.equal(results[0].name, town);
     assert.equal(locationSubtitle(results[0]), town === region ? country : region + ', ' + country);
     assert.deepEqual(await searchLocations('  ' + query.toUpperCase()), results);
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, count + 1);
   });
 }
 
@@ -124,7 +127,8 @@ test('typing debounces for 350ms and cancellation clears a pending search', asyn
 test('empty, rate-limited, malformed and offline responses stay distinct and errors are not cached', async t => {
   tick(t);
   const replies = [new Response('', { status: 429 }), new Response('bad json'), Response.json({ results: [{}] }),
-    Response.json({ results: [] }), new Response('', { status: 503 }), Response.json([])];
+    Response.json({ features: [] }), Response.json({ results: [] }), new Response('', { status: 503 }),
+    new Response('', { status: 502 }), Response.json({}), Response.json({}), Response.json({ features: [] })];
   t.mock.method(globalThis, 'fetch', async () => {
     const response = replies.shift();
     if (!response) throw new TypeError('offline');
@@ -142,6 +146,7 @@ test('five-second timeout aborts a stalled response body and surfaces a retryabl
   let started!: () => void;
   const reading = new Promise<void>(resolve => { started = resolve; });
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    if (!_url.includes('photon')) return Response.json({});
     signal = init.signal;
     return { ok: true, json: () => { started(); return new Promise(() => {}); } };
   });
@@ -155,7 +160,7 @@ test('five-second timeout aborts a stalled response body and surfaces a retryabl
 test('query cache serves instant hits, expires after ten minutes and retains at most fifty entries', async t => {
   tick(t);
   let calls = 0;
-  t.mock.method(globalThis, 'fetch', async () => { calls++; return Response.json({ results: [paris] }); });
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return Response.json({ results: [{ ...paris, population: 25000 }] }); });
   for (let i = 0; i <= 50; i++) await searchLocations('Cache ' + i);
   const states: SearchState[] = [];
   createSearchController(state => states.push(state)).start('cache  50');
@@ -171,11 +176,87 @@ test('POI-only results enable submitted fallback without reporting an upstream o
   tick(t);
   const replies = [
     { results: [{ ...paris, name: 'City Heliport', feature_code: 'AIRH' }] },
+    { features: [] },
     [{ class: 'highway', type: 'motorway', address: { city: 'City' }, lat: '1', lon: '2' }],
   ];
   t.mock.method(globalThis, 'fetch', async () => Response.json(replies.shift()));
   assert.deepEqual(await searchLocations('POI only', undefined, false), []);
   assert.equal(replies.length, 1);
-  assert.deepEqual(await searchLocations('POI only'), []);
+  assert.deepEqual(await searchLocations('POI only', undefined, true), []);
   assert.equal(replies.length, 0);
+});
+
+test('empty dashboard focus shows six popular cities before distinct recents', () => {
+  const { items, popularCount } = idleSuggestions('', [paris], true);
+  assert.equal(popularCount, 6);
+  assert.deepEqual(items.map(x => x.name), ['London', 'New York', 'Tokyo', 'Mumbai', 'Singapore', 'Dubai', 'Paris']);
+  assert.equal(idleSuggestions(' ', items.slice(0, 1), true).items.length, 6);
+  assert.equal(idleSuggestions('a', [], true).popularCount, 0);
+  assert.equal(idleSuggestions('', [], false).popularCount, 0);
+});
+
+test('automatic Photon fallback maps lon/lat, filters POIs, cleans boundaries and caches', async t => {
+  const feature = (osm_key: string, osm_value: string, name: string, coordinates: number[]) => ({
+    geometry: { type: 'Point', coordinates },
+    properties: { osm_key, osm_value, name, state: 'Tamil Nadu', country: 'India', countrycode: 'in' },
+  });
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    calls.push(url);
+    if (calls.length === 1) return Response.json({});
+    return Response.json({ features: [
+      feature('boundary', 'administrative', 'Example Taluk', [79, 13]),
+      feature('place', 'town', 'Local', [80, 12]),
+      feature('place', 'suburb', 'Local suburb', [80.01, 12.01]),
+      feature('place', 'town', 'Invalid', [0, 91]),
+      ...['aeroway', 'highway', 'natural', 'shop', 'amenity', 'historic', 'tourism', 'place']
+        .map(key => feature(key, 'monument', 'POI', [15, 35])),
+    ] });
+  });
+  const rows = await searchLocations('Local alias');
+  assert.deepEqual(rows.map(x => [x.name, x.latitude, x.longitude]), [['Local', 12, 80], ['Example', 13, 79]]);
+  assert.ok(rows.every(x => x.id.startsWith('osm_') && x.countryCode === 'IN'));
+  assert.deepEqual(await searchLocations('local alias'), rows);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1], 'https://photon.komoot.io/api/?q=Local%20alias&limit=8&lang=en');
+});
+
+test('weak villages trigger Photon but close matches and two-character inputs do not', async t => {
+  const fn = t.mock.method(globalThis, 'fetch', async (url: string) => url.includes('photon')
+    ? Response.json({ features: [] })
+    : Response.json({ results: [{ ...paris, population: 50 }] }));
+  for (const query of ['Pa', 'Paris', 'Parix']) await searchLocations(query);
+  assert.equal(fn.mock.callCount(), 4);
+  assert.match(String(fn.mock.calls[3].arguments[0]), /photon/);
+});
+
+test('major cities outrank small prefix matches and capitals win comparable populations', () => {
+  const places = rankAndDedupeLocations([
+    { ...paris, name: 'Kölnerdorf', population: 100, latitude: 10 },
+    { ...paris, name: 'Small town', population: 1000, latitude: 20 },
+    { ...paris, name: 'Cologne', population: 1000000, featureCode: 'PPLA' },
+    { ...paris, name: 'Capital', population: 1000, latitude: 40, featureCode: 'PPLC' },
+  ], 'Köln');
+  assert.deepEqual(places.map(x => x.name), ['Cologne', 'Capital', 'Small town', 'Kölnerdorf']);
+});
+
+test('empty historical spelling still queries Photon and keeps the familiar city first', async t => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    calls.push(url);
+    return Response.json(url.includes('photon') ? { features: [] } : {});
+  });
+  assert.equal((await searchLocations('Bombay'))[0].name, 'Mumbai');
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /photon/);
+});
+
+test('a two-character Korean alias retries Open-Meteo without contacting OSM', async t => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    calls.push(new URL(url).searchParams.get('name')!);
+    return Response.json(calls.length === 1 ? {} : { results: [{ ...paris, name: 'Seoul' }] });
+  });
+  assert.equal((await searchLocations('서울'))[0].name, 'Seoul');
+  assert.deepEqual(calls, ['서울', 'Seoul']);
 });

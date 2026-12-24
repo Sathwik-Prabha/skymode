@@ -1712,18 +1712,16 @@ html[data-contrast-mode="dark-text"] .sky-temp-grad{background:none!important;-w
    Modal/drawer: translucent frosted Liquid Glass.
    Lime CTAs excluded from white-text/shadow rules (dark ink). */
 .sky-modal-scrim{background:rgba(0,0,0,.16)!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.sky-search-dropdown{isolation:isolate;z-index:100!important}
+.sky-search-dropdown{background:#fff;isolation:isolate;z-index:100!important}
 .sky-search-dropdown :is(button){border-radius:14px}
 .sky-modal-glass{scroll-padding-bottom:2rem}
 html[data-sky-scene][data-contrast-mode="light-text"] .sky-search-dropdown{
- background:linear-gradient(135deg,rgba(255,255,255,.12),rgba(255,255,255,.04)),linear-gradient(145deg,rgba(25,25,30,.92),rgba(25,25,30,.88))!important;
- -webkit-backdrop-filter:blur(40px) saturate(170%)!important;backdrop-filter:blur(40px) saturate(170%)!important;
+ background:linear-gradient(135deg,rgba(255,255,255,.12),rgba(255,255,255,.04)),#19191e!important;
  border:1px solid rgba(255,255,255,.38)!important;border-top:1px solid rgba(255,255,255,.74)!important;
  box-shadow:0 28px 60px -16px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.55)!important;
  color:#fff!important;text-shadow:0 1px 8px rgba(0,0,0,.55)}
 html[data-sky-scene][data-contrast-mode="dark-text"] .sky-search-dropdown{
- background:linear-gradient(135deg,rgba(255,255,255,.99),rgba(255,255,255,.98))!important;
- -webkit-backdrop-filter:blur(40px) saturate(150%)!important;backdrop-filter:blur(40px) saturate(150%)!important;
+ background:#fff!important;
  border:1px solid rgba(255,255,255,.78)!important;border-top:1px solid rgba(255,255,255,.98)!important;
  box-shadow:0 28px 60px -18px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.92)!important;
  color:#10243e!important;text-shadow:none}

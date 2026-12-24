@@ -125,12 +125,14 @@ function parseCandidate(
 // language. Keep provider order for ties and compare spelling only within a
 // population band. Missing population alone provides no spelling evidence.
 export function scoreLocation(loc: GeoLocation, query: string): number {
-  if (!loc.population) return 0;
+  const feature = loc.featureCode;
+  const boost = feature === 'PPLC' ? 6 : feature === 'PPLA' ? 4 : feature === 'PPL' ? 1 : 0;
+  if (!loc.population) return boost;
   const band = Math.floor(Math.log2(loc.population + 1));
   const q = normalizePlaceName(query.split(',')[0]);
   const name = normalizePlaceName(loc.name);
   const tie = name === q ? 2 : name.startsWith(q) ? 1 : 0;
-  return band * 3 + tie;
+  return band * 3 + boost + tie;
 }
 
 function samePlace(a: GeoLocation, b: GeoLocation): boolean {
@@ -140,7 +142,7 @@ function samePlace(a: GeoLocation, b: GeoLocation): boolean {
     normalizePlaceName(a[key] || '') === normalizePlaceName(b[key] || ''));
 }
 
-function distinct(ordered: GeoLocation[]): GeoLocation[] {
+export function distinct(ordered: GeoLocation[]): GeoLocation[] {
   const kept: GeoLocation[] = [];
   for (const loc of ordered) {
     if (!kept.some(other => samePlace(other, loc))) kept.push(loc);
@@ -195,4 +197,24 @@ export function providerLocations(rows: unknown[], query: string, osm: boolean):
   const populated = candidates.filter(c => c.settlement);
   const selected = populated.length ? populated : candidates;
   return rankAndDedupeLocations(selected.map(c => c.location), query);
+}
+
+// Adapt only settlement metadata. Photon GeoJSON uses longitude first and
+// its parent city is not necessarily the name of the matched feature.
+export function photonLocations(data: unknown, query: string): GeoLocation[] | null {
+  if (!record(data) || !Array.isArray(data.features)) return null;
+  const rows = data.features.map((feature: unknown) => {
+    if (!record(feature) || !record(feature.properties) || !record(feature.geometry)) return null;
+    const { type, coordinates } = feature.geometry;
+    if (type !== 'Point' || !Array.isArray(coordinates) ||
+        typeof coordinates[0] !== 'number' || typeof coordinates[1] !== 'number') return null;
+    const p = feature.properties;
+    const osmType = p.osm_type === 'N' ? 'node' : p.osm_type === 'W' ? 'way' : p.osm_type === 'R' ? 'relation' : p.osm_type;
+    return {
+      class: p.osm_key, type: p.osm_value, name: p.name, osm_type: osmType, osm_id: p.osm_id,
+      lon: coordinates[0], lat: coordinates[1], importance: p.importance,
+      address: { state: p.state, region: p.region, county: p.county, country: p.country, country_code: p.countrycode },
+    };
+  });
+  return providerLocations(rows, query, true);
 }
