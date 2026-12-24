@@ -1,3 +1,5 @@
+import { WeatherSafetyNotice } from './WeatherSafetyNotice';
+import type { WeatherSafety } from '../utils/weatherSafety';
 import React, { useEffect, useState } from 'react';
 import { Bookmark, BookmarkCheck, Box, RefreshCw, AlertTriangle } from 'lucide-react';
 import type {
@@ -219,6 +221,7 @@ const LiveCityClock: React.FC<{ timezone: string; clockFormat: ClockFormat }> = 
 };
 
 interface WeatherHeroProps {
+  safety?: WeatherSafety;
   bundle: WeatherBundle;
   tempUnit: TemperatureUnit;
   windUnit: WindUnit;
@@ -241,6 +244,7 @@ function formatCoordsCompact(lat: number, lon: number): string {
 }
 
 export const WeatherHero: React.FC<WeatherHeroProps> = ({
+  safety,
   bundle,
   tempUnit,
   windUnit,
@@ -287,7 +291,7 @@ export const WeatherHero: React.FC<WeatherHeroProps> = ({
   );
   const cond = getWeatherCondition(bundle.current.weatherCode, liveIsDay);
   const summary = buildNaturalSummary(bundle, tempUnit, windUnit, liveIsDay);
-  const vibe = getTodaysVibe(bundle, liveLocalIso, liveIsDay);
+  const vibe = getTodaysVibe(bundle, liveLocalIso, liveIsDay, windUnit);
   const updated = formatRelativeUpdated(bundle.fetchedAt, now.getTime());
   const subtitle = formatLocationSubtitle(bundle.location);
   const isCountryLevel =
@@ -460,6 +464,7 @@ export const WeatherHero: React.FC<WeatherHeroProps> = ({
               <p className="text-[13px] sm:text-sm lg:text-[15.5px] leading-relaxed sky-hero-ink opacity-95">
                 {summary}
               </p>
+              <WeatherSafetyNotice safety={safety} />
             </div>
           </div>
 
@@ -655,7 +660,7 @@ export const WeatherHero: React.FC<WeatherHeroProps> = ({
 
       {/* Today's Vibe — Clean Standalone Liquid-Glass Card Outside & Below Hero Grid */}
       <section
-        aria-label="Today's weather vibe"
+        aria-label="Today's weather outlook"
         className="relative overflow-hidden rounded-[28px] lg-panel-glass px-5 py-4 sm:px-7 sm:py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
       >
         <div className="min-w-0 space-y-1">
@@ -670,6 +675,7 @@ export const WeatherHero: React.FC<WeatherHeroProps> = ({
           <p className="text-xs sm:text-sm leading-relaxed sky-hero-muted max-w-3xl">
             {vibe.subline}
           </p>
+          <WeatherSafetyNotice safety={safety} />
         </div>
       </section>
     </div>

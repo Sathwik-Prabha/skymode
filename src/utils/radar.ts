@@ -96,7 +96,8 @@ export function headingToCardinal8(deg: number): string {
   return CARDINAL_8[Math.round(normalized / 45) % 8];
 }
 
-export function formatDriftLabel(movementHeadingDeg: number, windSpeedKmh: number): string {
+export function formatDriftLabel(movementHeadingDeg: number | null, windSpeedKmh: number | null): string {
+  if (movementHeadingDeg === null || windSpeedKmh === null) return 'Wind direction unavailable';
   if (!Number.isFinite(windSpeedKmh) || windSpeedKmh < 4) {
     return 'Nearly stationary';
   }
@@ -104,9 +105,10 @@ export function formatDriftLabel(movementHeadingDeg: number, windSpeedKmh: numbe
 }
 
 export function classifyRadarIntensity(
-  maxPrecipMm: number,
-  maxPrecipProb: number
+  maxPrecipMm: number | null,
+  maxPrecipProb: number | null
 ): RadarFrame['intensityLabel'] {
+  if (maxPrecipMm === null || maxPrecipProb === null) return 'Unavailable';
   if (maxPrecipMm >= 4.0) return 'Heavy rain';
   if (maxPrecipMm >= 1.2) return 'Moderate rain';
   if (maxPrecipMm >= 0.1) return 'Light rain';
@@ -115,8 +117,8 @@ export function classifyRadarIntensity(
 }
 
 function computeCircularMeanWind(cells: RadarCellSample[]): {
-  meanSpeedKmh: number;
-  meanDirDeg: number;
+  meanSpeedKmh: number | null;
+  meanDirDeg: number | null;
 } {
   let sumX = 0;
   let sumY = 0;
@@ -124,7 +126,8 @@ function computeCircularMeanWind(cells: RadarCellSample[]): {
   let count = 0;
 
   for (const cell of cells) {
-    const speed = Number.isFinite(cell.windSpeedKmh) ? Math.max(0, cell.windSpeedKmh) : 0;
+    if (cell.windSpeedKmh === null || cell.windDirDeg === null) continue;
+    const speed = cell.windSpeedKmh;
     const rad = (cell.windDirDeg * Math.PI) / 180;
     const weight = Math.max(1, speed);
     sumX += Math.sin(rad) * weight;
@@ -134,7 +137,7 @@ function computeCircularMeanWind(cells: RadarCellSample[]): {
   }
 
   if (count === 0) {
-    return { meanSpeedKmh: 0, meanDirDeg: 0 };
+    return { meanSpeedKmh: null, meanDirDeg: null };
   }
 
   const meanSpeedKmh = Math.round((speedSum / count) * 10) / 10;
@@ -165,19 +168,29 @@ export function normalizeOpenMeteoRadarGrid(
   const frames: RadarFrame[] = [];
   let hasAnyPrecipitation = false;
   let nextWetFrameIndex: number | null = null;
-  let peakPrecipMm = 0;
-  let peakPrecipProb = 0;
+  let peakPrecipMm: number | null = null;
+  let peakPrecipProb: number | null = null;
+  const reported = (value?: number | null) =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+  const knownMax = (values: (number | null)[]) => {
+    const known = values.filter((value): value is number => value !== null);
+    return known.length ? Math.max(...known) : null;
+  };
+  const positions = pointList.map(point => new Map(point.hourly?.time?.map((time, idx) => [time, idx])));
+
 
   for (let i = 0; i < frameCount; i++) {
     const cells: RadarCellSample[] = [];
     for (let idx = 0; idx < gridSpec.coords.length; idx++) {
-      const point = pointList[idx] ?? centerPoint;
-      const h = point?.hourly;
-      const precipMm = Math.max(0, Number(h?.precipitation?.[i] ?? 0) || 0);
-      const precipProb = clamp(Math.round(Number(h?.precipitation_probability?.[i] ?? 0) || 0), 0, 100);
-      const weatherCode = Number(h?.weather_code?.[i] ?? 0) || 0;
-      const windSpeedKmh = Math.max(0, Number(h?.wind_speed_10m?.[i] ?? 0) || 0);
-      const windDirDeg = ((Number(h?.wind_direction_10m?.[i] ?? 0) || 0) % 360 + 360) % 360;
+      const h = pointList[idx]?.hourly;
+      const slot = positions[idx]?.get(baseTimes[i]) ?? -1;
+      const precipMm = reported(h?.precipitation?.[slot]);
+      const rawProbability = reported(h?.precipitation_probability?.[slot]);
+      const precipProb = rawProbability === null ? null : clamp(Math.round(rawProbability), 0, 100);
+      const weatherCode = reported(h?.weather_code?.[slot]);
+      const windSpeedKmh = reported(h?.wind_speed_10m?.[slot]);
+      const rawDirection = reported(h?.wind_direction_10m?.[slot]);
+      const windDirDeg = rawDirection === null ? null : rawDirection % 360;
 
       cells.push({
         precipMm,
@@ -188,23 +201,17 @@ export function normalizeOpenMeteoRadarGrid(
       });
     }
 
-    const centerCell = cells[4] ?? cells[0] ?? {
-      precipMm: 0,
-      precipProb: 0,
-      weatherCode: 0,
-      windSpeedKmh: 0,
-      windDirDeg: 0,
-    };
-
-    const maxPrecipMm = Math.round(Math.max(...cells.map((c) => c.precipMm), 0) * 100) / 100;
-    const maxPrecipProb = Math.max(...cells.map((c) => c.precipProb), 0);
+    const centerCell = cells[4];
+    const maxPrecipMm = knownMax(cells.map(c => c.precipMm));
+    const maxPrecipProb = knownMax(cells.map(c => c.precipProb));
 
     const { meanSpeedKmh, meanDirDeg } = computeCircularMeanWind(cells);
-    const movementHeadingDeg = windFromToDriftHeading(meanDirDeg);
+    const movementHeadingDeg = meanDirDeg === null ? null : windFromToDriftHeading(meanDirDeg);
     const movementLabel = formatDriftLabel(movementHeadingDeg, meanSpeedKmh);
-    const intensityLabel = classifyRadarIntensity(maxPrecipMm, maxPrecipProb);
+    const intensityLabel = cells.some(cell => cell.precipMm === null || cell.precipProb === null)
+      ? 'Unavailable' : classifyRadarIntensity(maxPrecipMm, maxPrecipProb);
 
-    const isWet = maxPrecipMm >= 0.05 || maxPrecipProb >= 20;
+    const isWet = (maxPrecipMm !== null && maxPrecipMm >= 0.05) || (maxPrecipProb !== null && maxPrecipProb >= 20);
     if (isWet) {
       hasAnyPrecipitation = true;
       if (nextWetFrameIndex === null) {
@@ -212,15 +219,15 @@ export function normalizeOpenMeteoRadarGrid(
       }
     }
 
-    if (maxPrecipMm > peakPrecipMm) peakPrecipMm = maxPrecipMm;
-    if (maxPrecipProb > peakPrecipProb) peakPrecipProb = maxPrecipProb;
+    peakPrecipMm = knownMax([peakPrecipMm, maxPrecipMm]);
+    peakPrecipProb = knownMax([peakPrecipProb, maxPrecipProb]);
 
     frames.push({
       time: baseTimes[i],
       offsetHours: i,
       cells,
-      centerPrecipMm: Math.round(centerCell.precipMm * 100) / 100,
-      centerPrecipProb: centerCell.precipProb,
+      centerPrecipMm: centerCell?.precipMm ?? null,
+      centerPrecipProb: centerCell?.precipProb ?? null,
       maxPrecipMm,
       maxPrecipProb,
       meanWindSpeedKmh: meanSpeedKmh,
@@ -252,13 +259,15 @@ export function interpolateRadarFrameCells(
   frac: number
 ): RadarCellSample[] {
   const t = clamp(frac, 0, 1);
+  const blend = (a: number | null, b: number | null) => t === 0 ? a : t === 1 ? b
+    : a === null || b === null ? null : a + (b - a) * t;
   return frameA.cells.map((cellA, idx) => {
     const cellB = frameB.cells[idx] ?? cellA;
     return {
-      precipMm: cellA.precipMm + (cellB.precipMm - cellA.precipMm) * t,
-      precipProb: cellA.precipProb + (cellB.precipProb - cellA.precipProb) * t,
+      precipMm: blend(cellA.precipMm, cellB.precipMm),
+      precipProb: blend(cellA.precipProb, cellB.precipProb),
       weatherCode: t < 0.5 ? cellA.weatherCode : cellB.weatherCode,
-      windSpeedKmh: cellA.windSpeedKmh + (cellB.windSpeedKmh - cellA.windSpeedKmh) * t,
+      windSpeedKmh: blend(cellA.windSpeedKmh, cellB.windSpeedKmh),
       windDirDeg: t < 0.5 ? cellA.windDirDeg : cellB.windDirDeg,
     };
   });
@@ -272,9 +281,9 @@ export function sampleBilinearField(
   cells: RadarCellSample[],
   u: number,
   v: number
-): { precipMm: number; precipProb: number; edgeFade: number } {
+): { precipMm: number | null; precipProb: number | null; edgeFade: number } {
   if (cells.length < 9) {
-    return { precipMm: 0, precipProb: 0, edgeFade: 0 };
+    return { precipMm: null, precipProb: null, edgeFade: 0 };
   }
 
   // Map normalized canvas [0, 1] onto the 3x3 sample centers [0, 2]
@@ -297,13 +306,10 @@ export function sampleBilinearField(
   const c01 = cells[y1 * 3 + x0];
   const c11 = cells[y1 * 3 + x1];
 
-  const topMm = c00.precipMm * (1 - tx) + c10.precipMm * tx;
-  const botMm = c01.precipMm * (1 - tx) + c11.precipMm * tx;
-  const precipMm = topMm * (1 - ty) + botMm * ty;
-
-  const topProb = c00.precipProb * (1 - tx) + c10.precipProb * tx;
-  const botProb = c01.precipProb * (1 - tx) + c11.precipProb * tx;
-  const precipProb = topProb * (1 - ty) + botProb * ty;
+  const blend = (a: number | null, b: number | null, t: number) => t === 0 ? a : t === 1 ? b
+    : a === null || b === null ? null : a + (b - a) * t;
+  const precipMm = blend(blend(c00.precipMm, c10.precipMm, tx), blend(c01.precipMm, c11.precipMm, tx), ty);
+  const precipProb = blend(blend(c00.precipProb, c10.precipProb, tx), blend(c01.precipProb, c11.precipProb, tx), ty);
 
   // Radial vignette fade from r=0.72 to r=0.98 so there is never a hard rectangular box
   const dx = (u - 0.5) * 2;
@@ -319,11 +325,11 @@ export function sampleBilinearField(
  * Returns alpha = 0 when skies are dry (never invents precipitation).
  */
 export function precipToRgba(
-  precipMm: number,
-  precipProb: number,
+  precipMm: number | null,
+  precipProb: number | null,
   edgeFade = 1
 ): [number, number, number, number] {
-  if (edgeFade <= 0) return [0, 0, 0, 0];
+  if (edgeFade <= 0 || precipMm === null || precipProb === null) return [0, 0, 0, 0];
 
   // Strictly dry -> transparent
   if (precipMm < 0.05 && precipProb < 20) {

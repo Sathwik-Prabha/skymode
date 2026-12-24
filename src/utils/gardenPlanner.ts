@@ -13,13 +13,23 @@ import { formatLocalDateShort, formatTemp } from './weather';
 import { formatPrecipAmount } from './climate';
 
 const DISCLAIMER =
-  'General 7-day garden guidance from forecast air temperatures and rainfall — always check local soil moisture and microclimate frost pockets.';
+  'Guidance uses model estimates for a typical garden bed. Soil moisture, drainage, local climate and plant requirements are unknown. Check your soil and local forecast before watering or planting.';
+
+function reported(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function hasPlantingData(day: DailyPoint) {
+  return [day.precipitationSumMm, day.precipitationProbabilityMax, day.windSpeedMaxKmh]
+    .every(value => reported(value) !== null);
+}
 
 function scorePlantingDay(day: DailyPoint, nextDay: DailyPoint | null): number {
   let score = 88;
-  const precipMm = Math.max(0, day.precipitationSumMm ?? 0);
-  const precipProb = Math.max(0, day.precipitationProbabilityMax ?? 0);
-  const wind = Math.max(0, day.windSpeedMaxKmh ?? 0);
+  const precipMm = reported(day.precipitationSumMm);
+  const precipProb = reported(day.precipitationProbabilityMax);
+  const wind = reported(day.windSpeedMaxKmh);
+  if (precipMm === null || precipProb === null || wind === null) return 0;
 
   // Severe weather codes (snow / thunderstorms)
   if (day.weatherCode >= 95) score -= 55;
@@ -51,8 +61,8 @@ function scorePlantingDay(day: DailyPoint, nextDay: DailyPoint | null): number {
 
   // Bonus: dry planting day followed by gentle soaking rain next day helps settle roots
   if (precipMm < 2.5 && nextDay) {
-    const nextRain = Math.max(0, nextDay.precipitationSumMm ?? 0);
-    if (nextRain >= 2 && nextRain <= 18) {
+    const nextRain = reported(nextDay.precipitationSumMm);
+    if (nextRain !== null && nextRain >= 2 && nextRain <= 18) {
       score += 8;
     }
   }
@@ -70,24 +80,25 @@ function ratingFromScore(score: number): { rating: GardenPlantingRating; label: 
 function determineDayWatering(
   day: DailyPoint,
   nextDay: DailyPoint | null,
-  prevRainMm: number,
+  prevRainMm: number | null,
   weeklySurplus: boolean
 ): { action: GardenWateringAction; label: string } {
-  const precipMm = Math.max(0, day.precipitationSumMm ?? 0);
-  const precipProb = Math.max(0, day.precipitationProbabilityMax ?? 0);
-  const nextRainMm = nextDay ? Math.max(0, nextDay.precipitationSumMm ?? 0) : 0;
-  const nextRainProb = nextDay ? Math.max(0, nextDay.precipitationProbabilityMax ?? 0) : 0;
+  const precipMm = reported(day.precipitationSumMm);
+  const precipProb = reported(day.precipitationProbabilityMax);
+  const nextRainMm = reported(nextDay?.precipitationSumMm);
+  const nextRainProb = reported(nextDay?.precipitationProbabilityMax);
 
   if (day.tempMinC <= 0 && day.tempMaxC <= 4) {
     return { action: 'frost-hold', label: 'Hold (frost)' };
   }
-  if (precipMm >= 3.5 || (precipProb >= 65 && precipMm >= 1.5)) {
+  if (precipMm !== null && (precipMm >= 3.5 || (precipProb !== null && precipProb >= 65 && precipMm >= 1.5))) {
     return { action: 'skip-rain', label: 'Skip (rain)' };
   }
-  if (nextRainMm >= 6 || (nextRainProb >= 70 && nextRainMm >= 3)) {
+  if (nextRainMm !== null && (nextRainMm >= 6 || (nextRainProb !== null && nextRainProb >= 70 && nextRainMm >= 3))) {
     return { action: 'wait-rain', label: 'Wait (rain next)' };
   }
-  if (prevRainMm >= 8 || weeklySurplus) {
+  if (precipMm === null || precipProb === null || (nextDay && nextRainMm === null) ||
+      (prevRainMm !== null && prevRainMm >= 8) || weeklySurplus) {
     return { action: 'check-soil', label: 'Check soil' };
   }
   if (day.tempMaxC >= 27 && precipMm < 1.5) {
@@ -107,21 +118,22 @@ function buildDayGuidance(
   tempUnit: TemperatureUnit,
   distanceUnit: DistanceUnit
 ): string {
-  const precipMm = Math.max(0, day.precipitationSumMm ?? 0);
-  const nextRainMm = nextDay ? Math.max(0, nextDay.precipitationSumMm ?? 0) : 0;
+  const precipMm = reported(day.precipitationSumMm);
+  const nextRainMm = reported(nextDay?.precipitationSumMm);
   const rangeStr = `${formatTemp(day.tempMinC, tempUnit)}–${formatTemp(day.tempMaxC, tempUnit)}`;
 
   if (watering === 'frost-hold') {
     return `Freezing temperatures (${rangeStr}) — hold outdoor watering and protect tender roots with mulch.`;
   }
-  if (rating === 'hold' && precipMm >= 7) {
+  if (!hasPlantingData(day)) return 'Rainfall, precipitation probability or wind is unavailable. Check local conditions and soil moisture before planting or watering.';
+  if (rating === 'hold' && precipMm !== null && precipMm >= 7) {
     return `Heavy rainfall (${formatPrecipAmount(precipMm, distanceUnit)}) — skip irrigation and avoid working wet soil.`;
   }
-  if (watering === 'skip-rain') {
+  if (watering === 'skip-rain' && precipMm !== null) {
     return `Forecast rain (${formatPrecipAmount(precipMm, distanceUnit)}) handles moisture needs; save transplanting for a drier window.`;
   }
-  if (rating === 'ideal' && watering === 'wait-rain') {
-    return `Prime planting window (${rangeStr}) — dry soil today with ${formatPrecipAmount(nextRainMm, distanceUnit)} of rain arriving tomorrow to settle roots.`;
+  if (rating === 'ideal' && watering === 'wait-rain' && nextRainMm !== null) {
+    return `Prime planting window (${rangeStr}) — low forecast rainfall today, with ${formatPrecipAmount(nextRainMm, distanceUnit)} of rain arriving tomorrow to settle roots.`;
   }
   if (rating === 'ideal') {
     const soilDepth = distanceUnit === 'mi' ? 'top 2 in of soil' : 'top 5 cm of soil';
@@ -192,11 +204,11 @@ export function buildSevenDayGardenPlan(
       frostNightsCount: 0,
       minWeekLowC: null,
       maxWeekHighC: null,
-      weeklyRainMm: 0,
+      weeklyRainMm: null,
       weeklyTargetMm: 25,
-      supplementalWaterMm: 0,
-      moistureCoveragePct: 0,
-      wateringStatus: 'light',
+      supplementalWaterMm: null,
+      moistureCoveragePct: null,
+      wateringStatus: 'unavailable',
       wateringHeadline: 'Watering plan unavailable',
       wateringSummary: 'Unable to calculate 7-day rainfall coverage without daily forecast data.',
       days: [],
@@ -214,13 +226,14 @@ export function buildSevenDayGardenPlan(
     avgWeekHighC >= 30 ? 38 : avgWeekHighC >= 24 ? 30 : avgWeekHighC >= 13 ? 25 : 16;
   const weeklyTargetMm = Math.round((baseWeeklyTargetMm * (slice.length / 7)) * 10) / 10;
 
-  const weeklyRainMm =
-    Math.round(slice.reduce((acc, d) => acc + Math.max(0, d.precipitationSumMm ?? 0), 0) * 10) / 10;
-  const supplementalWaterMm = Math.max(0, Math.round((weeklyTargetMm - weeklyRainMm) * 10) / 10);
-  const moistureCoveragePct =
-    weeklyTargetMm > 0 ? Math.max(0, Math.min(100, Math.round((weeklyRainMm / weeklyTargetMm) * 100))) : 100;
-
-  const weeklySurplus = weeklyRainMm >= weeklyTargetMm * 1.1;
+  const rainTotals = slice.map(day => reported(day.precipitationSumMm));
+  const weeklyRainMm = rainTotals.every((value): value is number => value !== null)
+    ? Math.round(rainTotals.reduce((sum, value) => sum + value, 0) * 10) / 10 : null;
+  const supplementalWaterMm = weeklyRainMm === null ? null
+    : Math.max(0, Math.round((weeklyTargetMm - weeklyRainMm) * 10) / 10);
+  const moistureCoveragePct = weeklyRainMm === null ? null
+    : Math.max(0, Math.min(100, Math.round((weeklyRainMm / weeklyTargetMm) * 100)));
+  const weeklySurplus = weeklyRainMm !== null && weeklyRainMm >= weeklyTargetMm * 1.1;
 
   // Score each day
   const rawScores = slice.map((d, i) => scorePlantingDay(d, slice[i + 1] ?? null));
@@ -237,7 +250,7 @@ export function buildSevenDayGardenPlan(
     const { dayName, dateShort } = formatLocalDateShort(d.date, i);
     const score = rawScores[i];
     const { rating, label: plantingLabel } = ratingFromScore(score);
-    const prevRain = i > 0 ? Math.max(0, slice[i - 1].precipitationSumMm ?? 0) : 0;
+    const prevRain = reported(slice[i - 1]?.precipitationSumMm);
     const watering = determineDayWatering(d, slice[i + 1] ?? null, prevRain, weeklySurplus);
     const dayGuidance = buildDayGuidance(
       d,
@@ -254,12 +267,12 @@ export function buildSevenDayGardenPlan(
       dateShort,
       tempMaxC: d.tempMaxC,
       tempMinC: d.tempMinC,
-      precipMm: Math.max(0, d.precipitationSumMm ?? 0),
-      precipProb: Math.max(0, Math.round(d.precipitationProbabilityMax ?? 0)),
-      windMaxKmh: Math.max(0, d.windSpeedMaxKmh ?? 0),
+      precipMm: reported(d.precipitationSumMm),
+      precipProb: reported(d.precipitationProbabilityMax),
+      windMaxKmh: reported(d.windSpeedMaxKmh),
       plantingScore: score,
       plantingRating: rating,
-      plantingLabel,
+      plantingLabel: hasPlantingData(d) ? plantingLabel : 'Incomplete forecast',
       isOptimalDay: hasViablePlantingDay && i === bestIdx,
       wateringAction: watering.action,
       wateringLabel: watering.label,
@@ -270,7 +283,10 @@ export function buildSevenDayGardenPlan(
   // Determine optimal window headline (include adjacent ideal/good day if consecutive)
   let optimalWindowLabel: string;
   let plantingHeadline: string;
-  if (!hasViablePlantingDay) {
+  if (!slice.some(hasPlantingData)) {
+    optimalWindowLabel = 'Unavailable';
+    plantingHeadline = 'Planting window unavailable with incomplete forecasts';
+  } else if (!hasViablePlantingDay) {
     optimalWindowLabel = 'Hold outdoor planting';
     plantingHeadline =
       frostNightsCount >= 3
@@ -296,7 +312,11 @@ export function buildSevenDayGardenPlan(
   let wateringHeadline: string;
   let wateringSummary: string;
 
-  if (frostNightsCount >= 5 && maxWeekHighC <= 5) {
+  if (weeklyRainMm === null || supplementalWaterMm === null) {
+    wateringStatus = 'unavailable';
+    wateringHeadline = 'Watering estimate unavailable';
+    wateringSummary = 'Rainfall is missing for part of the forecast. Check soil moisture before watering.';
+  } else if (frostNightsCount >= 5 && maxWeekHighC <= 5) {
     wateringStatus = 'skip';
     wateringHeadline = 'Pause outdoor watering';
     wateringSummary = `Cold stretch (${formatTemp(minWeekLowC, tempUnit)} lows) — dormant beds need minimal moisture.`;

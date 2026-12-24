@@ -146,7 +146,7 @@ const ClimateAnomaliesContent: React.FC<ClimateAnomaliesCardProps> = ({
         setError(
           err instanceof Error
             ? err.message
-            : 'Unable to load 1991–2020 historical climate normals.'
+            : 'Climate normals temporarily unavailable.'
         );
         setLoading(false);
       });
@@ -205,7 +205,7 @@ const ClimateAnomaliesContent: React.FC<ClimateAnomaliesCardProps> = ({
           </span>
           <span aria-hidden="true">·</span>
           <span className="font-mono-num">
-            vs {baseline?.baselinePeriod ?? '1991–2020'} normal
+            {baseline ? `Compared with ${baseline.baselinePeriod} · ${baseline.sampleCount} temperature samples` : 'ERA5 historical comparison'}
           </span>
         </div>
 
@@ -429,7 +429,7 @@ const ClimateAnomaliesContent: React.FC<ClimateAnomaliesCardProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-white/[0.06] text-xs text-slate-600 dark:text-slate-400">
             <p className="leading-relaxed">{report.summary}</p>
             <span className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
-              ERA5 {report.baseline.baselinePeriod} · ±7d window ({report.baseline.sampleCount}d)
+              ERA5 {report.baseline.baselinePeriod} · ±7d window ({report.baseline.sampleCount} temperature samples across {report.baseline.yearsCovered} years)
             </span>
           </div>
         </>

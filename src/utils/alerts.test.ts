@@ -142,7 +142,7 @@ test('deriveOpenMeteoAdvisories stays silent in calm conditions, uses Forecast-b
   const events = advisories.map((a) => a.event);
   assert.ok(events.includes('Forecast-based thunderstorm & hail notice'));
   assert.ok(events.includes('Forecast-based high wind notice'));
-  assert.ok(events.includes('Forecast-based air quality notice'));
+  assert.ok(!events.includes('Forecast-based air quality notice'));
   assert.ok(events.includes('Forecast-based low visibility notice'));
   assert.ok(advisories.every((a) => a.source === 'open-meteo-derived'));
   assert.ok(advisories.every((a) => a.expires === null), 'Derived notices must never fabricate expiration times');

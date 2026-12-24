@@ -20,15 +20,25 @@ import { formatPrecipAmount } from './climate';
 const DISCLAIMER =
   'Layering guidance derived from the next 12 hours of model forecasts — adjust for personal comfort and activity level.';
 
+function maxKnown(values: (number | null)[]): number | null {
+  const known = values.filter((value): value is number => value !== null);
+  return known.length ? Math.max(...known) : null;
+}
+
+function sumComplete(values: (number | null)[]): number | null {
+  return values.length > 0 && values.every((value): value is number => value !== null)
+    ? values.reduce((total, value) => total + value, 0) : null;
+}
+
 function toOutfitHourlyPoint(pt: HourlyPoint, index: number): OutfitHourlyPoint {
   return {
     time: pt.time,
     hourLabel: index === 0 ? 'Now' : formatLocalIsoHour(pt.time, false),
     temperatureC: pt.temperatureC,
     feelsLikeC: pt.apparentTemperatureC ?? pt.temperatureC,
-    precipProb: Math.max(0, Math.min(100, pt.precipitationProbability ?? 0)),
-    precipMm: Math.max(0, pt.precipitationMm ?? 0),
-    windSpeedKmh: Math.max(0, pt.windSpeedKmh ?? 0),
+    precipProb: pt.precipitationProbability,
+    precipMm: pt.precipitationMm,
+    windSpeedKmh: pt.windSpeedKmh,
     weatherCode: pt.weatherCode,
     isDay: pt.isDay,
   };
@@ -37,8 +47,8 @@ function toOutfitHourlyPoint(pt: HourlyPoint, index: number): OutfitHourlyPoint 
 function isWetHour(pt: OutfitHourlyPoint): boolean {
   const cond = getWeatherCondition(pt.weatherCode, pt.isDay);
   return (
-    pt.precipProb >= 40 ||
-    pt.precipMm >= 0.35 ||
+    (pt.precipProb !== null && pt.precipProb >= 40) ||
+    (pt.precipMm !== null && pt.precipMm >= 0.35) ||
     cond.atmosphere === 'rainy' ||
     cond.atmosphere === 'thunderstorm'
   );
@@ -58,16 +68,16 @@ function buildLayersForMetrics(params: {
   minFeelsC: number;
   maxFeelsC: number;
   startFeelsC: number;
-  maxPrecipProb: number;
-  totalPrecipMm: number;
-  maxWindKmh: number;
+  maxPrecipProb: number | null;
+  totalPrecipMm: number | null;
+  maxWindKmh: number | null;
   hasRain: boolean;
   hasSnow: boolean;
   hasStorm: boolean;
   wetStartLabel: string | null;
   coolestHourLabel: string | null;
   isWetNow: boolean;
-  maxUv: number;
+  maxUv: number | null;
   hasDaylight: boolean;
   tempUnit: TemperatureUnit;
   windUnit: WindUnit;
@@ -186,10 +196,10 @@ function buildLayersForMetrics(params: {
           : wetStartLabel
             ? `Ready by ${wetStartLabel}`
             : 'Pack along',
-      reason: `Snow risk (${Math.round(maxPrecipProb)}%) near ${formatTemp(minFeelsC, tempUnit)}`,
+      reason: `Snow risk (${maxPrecipProb === null ? 'probability unavailable' : `${Math.round(maxPrecipProb)}%`}) near ${formatTemp(minFeelsC, tempUnit)}`,
     });
   } else if (hasRain || hasStorm) {
-    const heavyRain = totalPrecipMm >= 4 || maxPrecipProb >= 70 || hasStorm;
+    const heavyRain = (totalPrecipMm !== null && totalPrecipMm >= 4) || (maxPrecipProb !== null && maxPrecipProb >= 70) || hasStorm;
     layers.push({
       slot: 'outer',
       slotLabel: 'Outer',
@@ -206,9 +216,9 @@ function buildLayersForMetrics(params: {
           ? `Needed by ${wetStartLabel}`
           : 'Pack along',
       reason:
-        maxPrecipProb >= 35
-          ? `Up to ${Math.round(maxPrecipProb)}% rain chance`
-          : `${formatPrecipAmount(totalPrecipMm, distanceUnit)} rainfall expected`,
+        (maxPrecipProb !== null && maxPrecipProb >= 35)
+          ? `Up to ${maxPrecipProb === null ? 'probability unavailable' : `${Math.round(maxPrecipProb)}%`} rain chance`
+          : totalPrecipMm === null ? 'Precipitation amount unavailable' : `${formatPrecipAmount(totalPrecipMm, distanceUnit)} precipitation expected`,
     });
   } else if (minFeelsC < 6) {
     layers.push({
@@ -220,7 +230,7 @@ function buildLayersForMetrics(params: {
         startFeelsC < 10 ? 'Wear now' : coolestHourLabel ? `Add by ${coolestHourLabel}` : 'Pack along',
       reason: `Chilly air down to ${formatTemp(minFeelsC, tempUnit)}`,
     });
-  } else if (maxWindKmh >= 24) {
+  } else if ((maxWindKmh !== null && maxWindKmh >= 24)) {
     layers.push({
       slot: 'outer',
       slotLabel: 'Outer',
@@ -266,7 +276,7 @@ function buildLayersForMetrics(params: {
         : wetStartLabel
           ? `Pack for ${wetStartLabel}`
           : 'Pack along',
-      reason: wetStartLabel ? `Wet weather from ${wetStartLabel}` : `Peak ${Math.round(maxPrecipProb)}% rain risk`,
+      reason: wetStartLabel ? `Wet weather from ${wetStartLabel}` : `Peak ${maxPrecipProb === null ? 'probability unavailable' : `${Math.round(maxPrecipProb)}%`} rain risk`,
     });
   } else if (minFeelsC <= 3) {
     layers.push({
@@ -277,7 +287,7 @@ function buildLayersForMetrics(params: {
       timingLabel: startFeelsC <= 5 ? 'Wear now' : 'Pack along',
       reason: `Near-freezing feel (${formatTemp(minFeelsC, tempUnit)})`,
     });
-  } else if (hasDaylight && maxUv >= 5) {
+  } else if (hasDaylight && (maxUv !== null && maxUv >= 5)) {
     layers.push({
       slot: 'accessories',
       slotLabel: 'Gear',
@@ -293,7 +303,7 @@ function buildLayersForMetrics(params: {
       suggestion: 'Everyday comfortable sneakers or walking shoes',
       timing: 'wear-now',
       timingLabel: 'Wear now',
-      reason: `Dry outlook (${Math.round(maxPrecipProb)}% max rain chance)`,
+      reason: maxPrecipProb === null ? 'Precipitation probability unavailable' : `Peak precipitation probability ${Math.round(maxPrecipProb)}%`,
     });
   }
 
@@ -336,9 +346,9 @@ export function buildTwelveHourOutfitPlan(
       hourLabel: 'Now',
       temperatureC: bundle.current.temperatureC,
       feelsLikeC: bundle.current.apparentTemperatureC,
-      precipProb: bundle.current.precipitationProbability ?? 0,
-      precipMm: bundle.current.precipitationMm ?? 0,
-      windSpeedKmh: bundle.current.windSpeedKmh ?? 0,
+      precipProb: bundle.current.precipitationProbability,
+      precipMm: bundle.current.precipitationMm,
+      windSpeedKmh: bundle.current.windSpeedKmh,
       weatherCode: bundle.current.weatherCode,
       isDay: bundle.current.isDay,
     };
@@ -357,7 +367,7 @@ export function buildTwelveHourOutfitPlan(
       wetStartLabel: hasRain || hasSnow ? 'Now' : null,
       coolestHourLabel: null,
       isWetNow: hasRain || hasSnow,
-      maxUv: bundle.current.uvIndex ?? 0,
+      maxUv: bundle.current.uvIndex,
       hasDaylight: bundle.current.isDay,
       tempUnit,
       windUnit,
@@ -374,7 +384,7 @@ export function buildTwelveHourOutfitPlan(
         tempSwingC: 0,
       }),
       trendSummary: `Current feels-like ${formatTemp(fallbackPt.feelsLikeC, tempUnit)} (12h trend unavailable)`,
-      precipSummary: hasRain || hasSnow ? 'Active precipitation' : 'Dry conditions right now',
+      precipSummary: hasRain || hasSnow ? 'Current precipitation signal' : fallbackPt.precipMm === null ? 'Precipitation amount unavailable' : 'No current precipitation signal',
       hours: [fallbackPt],
       minFeelsC: fallbackPt.feelsLikeC,
       maxFeelsC: fallbackPt.feelsLikeC,
@@ -398,10 +408,10 @@ export function buildTwelveHourOutfitPlan(
   const coolestIdx = feelsArr.indexOf(minFeelsC);
   const coolestHourLabel = coolestIdx > 0 ? hours[coolestIdx].hourLabel : null;
 
-  const maxPrecipProb = Math.max(...hours.map((h) => h.precipProb));
-  const totalPrecipMm = hours.reduce((acc, h) => acc + h.precipMm, 0);
-  const maxWindKmh = Math.max(...hours.map((h) => h.windSpeedKmh));
-  const maxUv = Math.max(...rawSlice.map((h) => h.uvIndex ?? 0));
+  const maxPrecipProb = maxKnown(hours.map(h => h.precipProb));
+  const totalPrecipMm = sumComplete(hours.slice(1).map(h => h.precipMm));
+  const maxWindKmh = maxKnown(hours.map(h => h.windSpeedKmh));
+  const maxUv = maxKnown(rawSlice.map(h => h.uvIndex));
   const hasDaylight = hours.some((h) => h.isDay);
 
   const firstWetIdx = hours.findIndex((h) => isWetHour(h) || isSnowHour(h));
@@ -410,7 +420,7 @@ export function buildTwelveHourOutfitPlan(
   const hasStorm = hours.some(
     (h) => getWeatherCondition(h.weatherCode, h.isDay).atmosphere === 'thunderstorm'
   );
-  const hasRain = !hasSnow && (firstWetIdx >= 0 || maxPrecipProb >= 40 || totalPrecipMm >= 0.8);
+  const hasRain = !hasSnow && (firstWetIdx >= 0 || (maxPrecipProb !== null && maxPrecipProb >= 40) || (totalPrecipMm !== null && totalPrecipMm >= 0.8));
   const isWetNow = isWetHour(hours[0]) || isSnowHour(hours[0]);
 
   const netShiftC = endFeelsC - startFeelsC;
@@ -425,21 +435,18 @@ export function buildTwelveHourOutfitPlan(
     trendSummary = `Feels steady ${formatTemp(minFeelsC, tempUnit)}–${formatTemp(maxFeelsC, tempUnit)}`;
   }
 
+  const peakProbability = maxPrecipProb === null
+    ? 'precipitation probability unavailable'
+    : `${Math.round(maxPrecipProb)}% peak precipitation probability`;
   let precipSummary: string;
-  if (hasSnow) {
-    precipSummary =
-      wetStartLabel && wetStartLabel !== 'Now'
-        ? `Snow likely by ${wetStartLabel} (${Math.round(maxPrecipProb)}%)`
-        : `Snow expected (${Math.round(maxPrecipProb)}%)`;
-  } else if (hasRain) {
-    precipSummary =
-      wetStartLabel && wetStartLabel !== 'Now'
-        ? `Rain risk from ${wetStartLabel} (${Math.round(maxPrecipProb)}%)`
-        : `Wet stretch (${Math.round(maxPrecipProb)}% peak)`;
-  } else if (maxPrecipProb >= 20) {
-    precipSummary = `Low rain risk (up to ${Math.round(maxPrecipProb)}%)`;
+  if (hasSnow || hasRain) {
+    const type = hasSnow ? 'Snow' : 'Precipitation';
+    const timing = wetStartLabel && wetStartLabel !== 'Now' ? ` from ${wetStartLabel}` : '';
+    precipSummary = `${type} signal${timing} · ${peakProbability}`;
+  } else if (hours.some(hour => hour.precipProb === null || hour.precipMm === null)) {
+    precipSummary = 'Some precipitation readings are unavailable';
   } else {
-    precipSummary = 'Dry next 12 hours';
+    precipSummary = `Low modeled precipitation over the next 12 hours`;
   }
 
   const fullDayLayers = buildLayersForMetrics({
@@ -475,16 +482,16 @@ export function buildTwelveHourOutfitPlan(
     const segMin = Math.min(...segFeels);
     const segMax = Math.max(...segFeels);
     const segAvg = segFeels.reduce((a, b) => a + b, 0) / segFeels.length;
-    const segPrecipProb = Math.max(...seg.map((h) => h.precipProb));
-    const segPrecipMm = seg.reduce((a, h) => a + h.precipMm, 0);
-    const segWind = Math.max(...seg.map((h) => h.windSpeedKmh));
-    const segUv = Math.max(...rawSeg.map((h) => h.uvIndex ?? 0));
+    const segPrecipProb = maxKnown(seg.map(h => h.precipProb));
+    const segPrecipMm = sumComplete((start === 0 ? seg.slice(1) : seg).map(h => h.precipMm));
+    const segWind = maxKnown(seg.map(h => h.windSpeedKmh));
+    const segUv = maxKnown(rawSeg.map(h => h.uvIndex));
     const segSnow = seg.some(isSnowHour);
     const segStorm = seg.some(
       (h) => getWeatherCondition(h.weatherCode, h.isDay).atmosphere === 'thunderstorm'
     );
     const segWetIdx = seg.findIndex((h) => isWetHour(h) || isSnowHour(h));
-    const segRain = !segSnow && (segWetIdx >= 0 || segPrecipProb >= 40 || segPrecipMm >= 0.4);
+    const segRain = !segSnow && (segWetIdx >= 0 || (segPrecipProb !== null && segPrecipProb >= 40) || (segPrecipMm !== null && segPrecipMm >= 0.4));
     const segWetLabel = segWetIdx >= 0 ? seg[segWetIdx].hourLabel : null;
 
     const startLbl = seg[0].hourLabel;
@@ -520,15 +527,11 @@ export function buildTwelveHourOutfitPlan(
       tempSwingC: segMax - segMin,
     });
 
+    const probability = segPrecipProb === null ? 'Precipitation probability unavailable'
+      : `${Math.round(segPrecipProb)}% peak precipitation probability`;
     const segSummary = `Feels like ${formatTemp(segMin, tempUnit)}${
       Math.round(segMax) !== Math.round(segMin) ? `–${formatTemp(segMax, tempUnit)}` : ''
-    } · ${
-      segSnow
-        ? `snow chance ${Math.round(segPrecipProb)}%`
-        : segRain
-          ? `rain chance ${Math.round(segPrecipProb)}%`
-          : `dry (${Math.round(segPrecipProb)}% rain)`
-    }`;
+    } · ${segSnow ? 'Snow signal · ' : segRain ? 'Precipitation signal · ' : ''}${probability}`;
 
     blocks.push({
       id: `block-${blocks.length}`,

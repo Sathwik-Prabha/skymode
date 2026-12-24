@@ -5,7 +5,7 @@ const ARCHIVE_BASE = 'https://archive-api.open-meteo.com/v1/archive';
 const NORMAL_START_DATE = '1991-01-01';
 const NORMAL_END_DATE = '2020-12-31';
 
-const CACHE_PREFIX = 'skymode_climate_normals_v2_';
+const CACHE_PREFIX = 'skymode_climate_normals_v3_';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours — historical climate normals are stable for the calendar day
 
 const memoryCache = new Map<string, ClimateNormalBaseline>();
@@ -98,6 +98,7 @@ export async function fetchClimateNormals(
     longitude: location.longitude.toFixed(4),
     start_date: NORMAL_START_DATE,
     end_date: NORMAL_END_DATE,
+    models: 'era5',
     daily: 'temperature_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_sum',
     timezone: 'auto',
   });
@@ -106,6 +107,9 @@ export async function fetchClimateNormals(
     signal: options?.signal,
   });
 
+  if (res.status === 429) {
+    throw new Error('Climate normals temporarily unavailable. The archive is rate limited. Try again later.');
+  }
   if (!res.ok) {
     throw new Error(`Historical climate archive error (HTTP ${res.status}).`);
   }

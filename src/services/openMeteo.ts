@@ -1,5 +1,5 @@
-import type { GeoLocation, WeatherBundle } from '../types/weather';
-import { normalizeOpenMeteoWeather } from '../utils/weather';
+import type { AirQualityData, GeoLocation, WeatherBundle } from '../types/weather';
+import { normalizeAirQuality, normalizeOpenMeteoWeather } from '../utils/weather';
 import { clearClimateNormalsCache } from './climateNormals';
 export { searchLocations } from './locationSearch';
 
@@ -73,9 +73,21 @@ export function clearWeatherCache(): void {
   }
 }
 
+async function fetchAirQuality(params: URLSearchParams, parent?: AbortSignal): Promise<AirQualityData> {
+  try {
+    const timeout = AbortSignal.timeout(4000);
+    const signal = parent ? AbortSignal.any([parent, timeout]) : timeout;
+    const response = await fetch(`${AIR_QUALITY_BASE}?${params}`, { signal });
+    if (response.ok) return normalizeAirQuality(await response.json());
+  } catch {
+    // Optional source. Missing AQI must remain unavailable.
+  }
+  return normalizeAirQuality(null);
+}
+
 export async function fetchWeatherAndAqi(
   location: GeoLocation,
-  options?: { forceRefresh?: boolean; signal?: AbortSignal }
+  options?: { forceRefresh?: boolean; signal?: AbortSignal; onAirQuality?: (data: AirQualityData) => void }
 ): Promise<WeatherBundle> {
   const cached = readCachedWeather(location);
   if (!options?.forceRefresh && cached && Date.now() - cached.fetchedAt < FRESH_TTL_MS) {
@@ -139,28 +151,33 @@ export async function fetchWeatherAndAqi(
     current: 'us_aqi,european_aqi,pm10,pm2_5,ozone,nitrogen_dioxide',
   });
 
+  const signal = options?.signal;
+  const aqi = fetchAirQuality(aqiParams, signal);
   try {
-    const [forecastRes, aqiRes] = await Promise.all([
-      fetch(`${FORECAST_BASE}?${forecastParams.toString()}`, { signal: options?.signal }),
-      fetch(`${AIR_QUALITY_BASE}?${aqiParams.toString()}`, { signal: options?.signal }).catch(() => null),
-    ]);
+    const forecastSignal = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(12000)])
+      : AbortSignal.timeout(12000);
+    const forecastRes = await fetch(`${FORECAST_BASE}?${forecastParams}`, { signal: forecastSignal });
+    if (!forecastRes.ok) throw new Error(`Open-Meteo forecast error (HTTP ${forecastRes.status}).`);
+    const forecastJson = await forecastRes.json() as Record<string, unknown>;
+    signal?.throwIfAborted();
+    const bundle = normalizeOpenMeteoWeather(forecastJson, null, location, Date.now());
+    const key = cacheKeyFor(location);
 
-    if (!forecastRes.ok) {
-      throw new Error(`Open-Meteo forecast error (HTTP ${forecastRes.status}).`);
+    if (!options?.onAirQuality) {
+      bundle.airQuality = await aqi;
+      signal?.throwIfAborted();
+      writeCachedWeather(location, bundle);
+      return bundle;
     }
 
-    const forecastJson = (await forecastRes.json()) as Record<string, unknown>;
-    let aqiJson: Record<string, unknown> | null = null;
-    if (aqiRes && aqiRes.ok) {
-      try {
-        aqiJson = (await aqiRes.json()) as Record<string, unknown>;
-      } catch {
-        aqiJson = null;
-      }
-    }
-
-    const bundle = normalizeOpenMeteoWeather(forecastJson, aqiJson, location, Date.now());
     writeCachedWeather(location, bundle);
+    const onAirQuality = options.onAirQuality;
+    void aqi.then(data => {
+      if (signal?.aborted || memoryCache.get(key) !== bundle) return;
+      writeCachedWeather(location, { ...bundle, airQuality: data });
+      onAirQuality(data);
+    });
     return bundle;
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') {

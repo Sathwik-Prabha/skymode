@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { AlertFeedStatus, AlertSeverity, WeatherAlert } from '../types/weather';
 import { formatAlertTimestamp } from '../utils/alerts';
+import { officialWarningUrl } from '../utils/weatherSafety';
 
 interface WeatherAlertsBannerProps {
   cityName: string;
@@ -55,6 +56,7 @@ const SEVERITY_META: Record<
 };
 
 export const WeatherAlertsBanner: React.FC<WeatherAlertsBannerProps> = ({
+  cityName,
   timezone,
   status,
   onAskAboutAlert,
@@ -79,17 +81,23 @@ export const WeatherAlertsBanner: React.FC<WeatherAlertsBannerProps> = ({
   };
 
   // Keep zero vertical footprint when there are no active weather alerts
-  if (visibleAlerts.length === 0) {
+  if (allAlerts.length === 0 && (!status || status.officialFeedStatus === 'live')) {
     return null;
   }
 
   return (
     <section aria-label="Weather notices and alerts" role="region" className="space-y-2.5">
+      {status?.officialFeedStatus === 'unsupported-region' && (
+        <p className="text-xs">Official warnings are not available in SKYMODE for this region. Check your local weather authority.</p>
+      )}
+      {status?.officialFeedStatus === 'error' && (
+        <p className="text-xs">The official warning feed is unavailable. Check <a href="https://www.weather.gov/" className="underline">NOAA / NWS</a> directly.</p>
+      )}
       {visibleAlerts.map((alert: WeatherAlert) => {
         const meta = SEVERITY_META[alert.severity];
         const expanded = Boolean(expandedIds[alert.id]);
         const isOfficial = alert.source === 'nws';
-        const classificationLabel = isOfficial ? 'Official alert' : 'Forecast-based notice';
+        const classificationLabel = isOfficial ? 'Official weather warning' : 'SKYMODE model advisory';
 
         return (
           <div
@@ -167,43 +175,17 @@ export const WeatherAlertsBanner: React.FC<WeatherAlertsBannerProps> = ({
             {/* Expandable Full Details Panel */}
             {expanded && (
               <div className="px-3.5 sm:px-4 pb-4 pt-3 border-t border-slate-200/70 dark:border-white/[0.08] space-y-3 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-slate-700 dark:text-slate-300">
-                  <div>
-                    <span className="text-slate-500 dark:text-slate-400 block text-[11px]">
-                      {isOfficial ? 'Effective' : 'Evaluated at'}
-                    </span>
-                    <span className="font-mono-num font-medium text-slate-900 dark:text-[#F5F3EF]">
-                      {formatAlertTimestamp(alert.effective, timezone)}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-500 dark:text-slate-400 block text-[11px]">
-                      {isOfficial ? 'Expires' : 'Forecast window'}
-                    </span>
-                    <span className="font-mono-num font-medium text-slate-900 dark:text-[#F5F3EF]">
-                      {isOfficial
-                        ? alert.expires
-                          ? formatAlertTimestamp(alert.expires, timezone)
-                          : 'Not specified by issuer'
-                        : alert.windowLabel ?? 'Model forecast window'}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Attribution</span>
-                    <span className="font-medium text-slate-900 dark:text-[#F5F3EF]">
-                      {isOfficial ? `${alert.senderName} (Official)` : `${alert.senderName} (Non-official)`}
-                    </span>
-                  </div>
-                </div>
-
-                {alert.areaDesc && (
-                  <p className="text-slate-600 dark:text-slate-300">
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">Area: </span>
-                    {alert.areaDesc}
-                  </p>
-                )}
+                <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div><dt>Source</dt><dd>{isOfficial ? alert.senderName : 'SKYMODE · Open-Meteo forecast model'}</dd></div>
+                  <div><dt>{isOfficial ? 'Issued' : 'Forecast evaluated'}</dt><dd>{alert.issued ? formatAlertTimestamp(alert.issued, timezone) : 'Not reported'}</dd></div>
+                  <div><dt>Affected area</dt><dd>{alert.areaDesc || (isOfficial ? 'Not reported by issuer' : cityName)}</dd></div>
+                  <div><dt>Validity</dt><dd>{isOfficial
+                    ? `${formatAlertTimestamp(alert.effective, timezone)} – ${formatAlertTimestamp(alert.ends ?? alert.expires, timezone)}`
+                    : alert.windowLabel ?? 'Current forecast cycle'}</dd></div>
+                  <div><dt>Expiry</dt><dd>{alert.expires ? formatAlertTimestamp(alert.expires, timezone)
+                    : isOfficial ? 'Not reported by issuer' : 'No official expiry · recalculated on refresh'}</dd></div>
+                </dl>
+                {isOfficial && <a className="underline" href={officialWarningUrl(alert)} target="_blank" rel="noreferrer">Read the official warning</a>}
 
                 <p className="whitespace-pre-line leading-relaxed text-slate-700 dark:text-slate-200">
                   {alert.description}

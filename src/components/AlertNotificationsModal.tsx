@@ -149,7 +149,7 @@ export const AlertNotificationsModal: React.FC<AlertNotificationsModalProps> = (
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-slate-900 dark:text-[#F5F3EF]">
                   {isArmed
-                    ? 'Push alerts active'
+                    ? deliveryMode === 'web-push' ? 'Background alerts active' : 'In-session alerts active'
                     : permission === 'denied'
                       ? 'Notifications blocked'
                       : 'Alerts paused'}
@@ -157,7 +157,7 @@ export const AlertNotificationsModal: React.FC<AlertNotificationsModalProps> = (
                 {isArmed && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono-num uppercase tracking-wider bg-[#6D4AFF]/12 dark:bg-[#C8F560]/15 text-[#5432E8] dark:text-[#C8F560]">
                     <Radio className="w-3 h-3" aria-hidden="true" />
-                    {deliveryMode === 'web-push' ? 'Web Push' : 'Service Worker'}
+                    {deliveryMode === 'web-push' ? 'Background Web Push' : 'While SKYMODE is open'}
                   </span>
                 )}
               </div>
@@ -170,7 +170,7 @@ export const AlertNotificationsModal: React.FC<AlertNotificationsModalProps> = (
                       ? `Monitoring ${monitoredCount} of ${favorites.length} saved ${favorites.length === 1 ? 'location' : 'locations'}${
                           lastCheckedAt ? ` · Last scan ${formatRelativeUpdated(lastCheckedAt).text}` : ''
                         }`
-                      : 'Receive native browser notifications when severe weather develops in your saved cities.'}
+                      : 'Receive browser notifications for saved cities while SKYMODE is open. Background delivery requires a configured Web Push service.'}
               </p>
             </div>
 
@@ -358,7 +358,7 @@ export const AlertNotificationsModal: React.FC<AlertNotificationsModalProps> = (
 
           {history.length === 0 ? (
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Delivered push notifications will appear here so you can jump straight to any affected saved city.
+              Delivered notifications will appear here so you can jump straight to any affected saved city.
             </p>
           ) : (
             <div className="space-y-2 max-h-48 sky-modal-scroll overflow-y-auto pr-0.5">

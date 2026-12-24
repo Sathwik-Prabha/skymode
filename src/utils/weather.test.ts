@@ -281,13 +281,13 @@ test('AQI scale classification explicitly distinguishes US EPA AQI vs European E
   assert.equal(missing.label, 'Unavailable');
 });
 
-test('Gen Z vibe, outfit guide, natural summary, and best outdoor window derive from real data', () => {
+test('Conditions snapshot, outfit guide, natural summary, and best outdoor window derive from real data', () => {
   const bundle = normalizeOpenMeteoWeather(makeSampleForecast(), null, SAMPLE_LOC);
   const summary = buildNaturalSummary(bundle, 'C', 'kmh');
   assert.match(summary, /Clear sky at 19°/);
 
   const vibe = getTodaysVibe(bundle);
-  assert.equal(vibe.headline, 'Main character sunshine');
+  assert.equal(vibe.headline, 'Clear sky');
 
   const outfit = getOutfitRecommendations(bundle, 'F', 'mph');
   assert.ok(outfit.items.length >= 2);

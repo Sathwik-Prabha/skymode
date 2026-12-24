@@ -1,3 +1,4 @@
+import { formatAlertTimestamp } from '../utils/alerts';
 import React from 'react';
 import {
   Activity,
@@ -161,7 +162,7 @@ export const WeatherInsights: React.FC<WeatherInsightsProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
             <Activity className="w-4 h-4 text-[#6D4AFF] dark:text-[#B8A1FF]" aria-hidden="true" />
-            <span>Air Quality Index</span>
+            <span>Air quality health category</span>
             <span aria-hidden="true">·</span>
             <span className="text-slate-700 dark:text-slate-300">{aqiInfo.scaleName}</span>
           </div>
@@ -196,6 +197,11 @@ export const WeatherInsights: React.FC<WeatherInsightsProps> = ({
               EU EAQI
             </button>
           </div>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            Open-Meteo / CAMS model estimate for {bundle.location.name}.
+            Valid at {bundle.airQuality.time ? formatAlertTimestamp(bundle.airQuality.time, bundle.timezone) : 'an unreported time'}.
+            Model issuance and expiry are not supplied.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">

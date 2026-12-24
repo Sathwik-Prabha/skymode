@@ -224,6 +224,8 @@ export interface WeatherAlert {
   instruction: string | null;
   areaDesc: string | null;
   senderName: string;
+  issued?: string | null;
+  ends?: string | null;
   effective: string | null;
   expires: string | null;
   windowLabel?: string | null;
@@ -266,26 +268,26 @@ export interface RadarGridSpec {
 }
 
 export interface RadarCellSample {
-  precipMm: number;
-  precipProb: number;
-  weatherCode: number;
-  windSpeedKmh: number;
-  windDirDeg: number;
+  precipMm: number | null;
+  precipProb: number | null;
+  weatherCode: number | null;
+  windSpeedKmh: number | null;
+  windDirDeg: number | null;
 }
 
 export interface RadarFrame {
   time: string;
   offsetHours: number;
   cells: RadarCellSample[];
-  centerPrecipMm: number;
-  centerPrecipProb: number;
-  maxPrecipMm: number;
-  maxPrecipProb: number;
-  meanWindSpeedKmh: number;
-  meanWindDirDeg: number;
-  movementHeadingDeg: number;
+  centerPrecipMm: number | null;
+  centerPrecipProb: number | null;
+  maxPrecipMm: number | null;
+  maxPrecipProb: number | null;
+  meanWindSpeedKmh: number | null;
+  meanWindDirDeg: number | null;
+  movementHeadingDeg: number | null;
   movementLabel: string;
-  intensityLabel: 'Dry' | 'Chance' | 'Light rain' | 'Moderate rain' | 'Heavy rain';
+  intensityLabel: 'Unavailable' | 'No modeled precipitation' | 'Dry' | 'Chance' | 'Light rain' | 'Moderate rain' | 'Heavy rain';
 }
 
 export interface RadarTimeline {
@@ -294,8 +296,8 @@ export interface RadarTimeline {
   frames: RadarFrame[];
   hasAnyPrecipitation: boolean;
   nextWetFrameIndex: number | null;
-  peakPrecipMm: number;
-  peakPrecipProb: number;
+  peakPrecipMm: number | null;
+  peakPrecipProb: number | null;
   fetchedAt: number;
 }
 
@@ -400,9 +402,9 @@ export interface OutfitHourlyPoint {
   hourLabel: string;
   temperatureC: number;
   feelsLikeC: number;
-  precipProb: number;
-  precipMm: number;
-  windSpeedKmh: number;
+  precipProb: number | null;
+  precipMm: number | null;
+  windSpeedKmh: number | null;
   weatherCode: number;
   isDay: boolean;
 }
@@ -416,9 +418,9 @@ export interface OutfitTimeBlock {
   minFeelsC: number;
   maxFeelsC: number;
   avgFeelsC: number;
-  maxPrecipProb: number;
-  totalPrecipMm: number;
-  maxWindKmh: number;
+  maxPrecipProb: number | null;
+  totalPrecipMm: number | null;
+  maxWindKmh: number | null;
   hasRain: boolean;
   hasSnow: boolean;
   headline: string;
@@ -435,7 +437,7 @@ export interface TwelveHourOutfitPlan {
   minFeelsC: number;
   maxFeelsC: number;
   tempSwingC: number;
-  maxPrecipProb: number;
+  maxPrecipProb: number | null;
   wetStartLabel: string | null;
   blocks: OutfitTimeBlock[];
   fullDayLayers: OutfitLayerItem[];
@@ -450,7 +452,7 @@ export type GardenWateringAction =
   | 'water-am'
   | 'deep-water'
   | 'frost-hold';
-export type GardenWateringStatus = 'skip' | 'light' | 'moderate' | 'heavy';
+export type GardenWateringStatus = 'skip' | 'light' | 'moderate' | 'heavy' | 'unavailable';
 export type GardenCropTier = 'warm-season' | 'cool-season' | 'hardy-bulbs' | 'indoor-only';
 
 export interface GardenDayPlan {
@@ -459,9 +461,9 @@ export interface GardenDayPlan {
   dateShort: string;
   tempMaxC: number;
   tempMinC: number;
-  precipMm: number;
-  precipProb: number;
-  windMaxKmh: number;
+  precipMm: number | null;
+  precipProb: number | null;
+  windMaxKmh: number | null;
   plantingScore: number;
   plantingRating: GardenPlantingRating;
   plantingLabel: string;
@@ -481,10 +483,10 @@ export interface SevenDayGardenPlan {
   frostNightsCount: number;
   minWeekLowC: number | null;
   maxWeekHighC: number | null;
-  weeklyRainMm: number;
+  weeklyRainMm: number | null;
   weeklyTargetMm: number;
-  supplementalWaterMm: number;
-  moistureCoveragePct: number;
+  supplementalWaterMm: number | null;
+  moistureCoveragePct: number | null;
   wateringStatus: GardenWateringStatus;
   wateringHeadline: string;
   wateringSummary: string;

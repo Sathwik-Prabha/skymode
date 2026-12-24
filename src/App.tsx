@@ -31,7 +31,8 @@ import { SettingsModal } from './components/SettingsModal';
 import { WeatherErrorCard, WeatherSkeleton } from './components/WeatherSkeleton';
 import { LiquidGlassOptics } from './components/LiquidGlassOptics';
 import { LiquidBackdropCanvas } from './components/LiquidBackdropCanvas';
-import { formatLiveLocalIso, getWeatherCondition } from './utils/weather';
+import { getWeatherSafety } from './utils/weatherSafety';
+import { cachedForecastMessage, formatLiveLocalIso, getWeatherCondition } from './utils/weather';
 import {
   parseLocalIsoMinutes,
   resolveAtmospherePhase,
@@ -242,7 +243,6 @@ export default function App() {
     loading,
     refreshing,
     error,
-    usingOfflineCache,
     refreshWeather,
     refreshAlerts,
   } = useWeather(activeLocation);
@@ -432,7 +432,7 @@ export default function App() {
     clearRadarCache();
     setRecentLocations([]);
     setNotice(
-      'Cleared cached forecasts, radar grids, alerts, and recent searches.'
+      'Cleared cached forecasts, precipitation forecast grids, alerts, and recent searches.'
     );
     setSettingsOpen(false);
   }, [setRecentLocations]);
@@ -473,6 +473,7 @@ export default function App() {
     setPullDistance(0);
   }, [pullDistance, refreshing, refreshWeather]);
 
+  const safety = bundle ? getWeatherSafety(bundle, alertStatus) : undefined;
   const currentAtmosphere = bundle
     ? getWeatherCondition(bundle.current.weatherCode, bundle.current.isDay)
         .atmosphere
@@ -670,13 +671,13 @@ export default function App() {
             )}
 
             {/* Offline cached forecast banner */}
-            {usingOfflineCache && (
+            {bundle?.fromCache && (
               <div
                 role="status"
                 className="mb-4 rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200"
               >
                 <span>
-                  Showing cached forecast data from your last live sync.
+                  {cachedForecastMessage(bundle, prefs.clockFormat)}
                 </span>
                 <button
                   type="button"
@@ -748,6 +749,7 @@ export default function App() {
                       />
 
                       <WeatherHero
+                        safety={safety}
                         bundle={bundle}
                         tempUnit={prefs.tempUnit}
                         windUnit={prefs.windUnit}
@@ -764,6 +766,8 @@ export default function App() {
                       />
 
                       <LifestyleCards
+                        clockFormat={prefs.clockFormat}
+                        safety={safety}
                         bundle={bundle}
                         tempUnit={prefs.tempUnit}
                         windUnit={prefs.windUnit}

@@ -98,7 +98,7 @@ test('buildTwelveHourOutfitPlan recommends packable warm layers and rain shell w
   assert.equal(plan.blocks.length, 3);
   assert.match(plan.trendSummary, /Feels cooling 19° → 8°/);
   assert.equal(plan.wetStartLabel, '5 PM');
-  assert.match(plan.precipSummary, /Rain risk from 5 PM \(80%\)/);
+  assert.match(plan.precipSummary, /Precipitation signal from 5 PM · 80% peak precipitation probability/);
 
   const midLayer = plan.fullDayLayers.find((l) => l.slot === 'mid');
   assert.ok(midLayer, 'should include a mid layer for cooling trend');
@@ -126,7 +126,7 @@ test('buildTwelveHourOutfitPlan handles hot dry sunny days and converts labels c
 
   const planF = buildTwelveHourOutfitPlan(makeBundle(hourly), 'F', 'mph');
   assert.equal(planF.available, true);
-  assert.equal(planF.precipSummary, 'Dry next 12 hours');
+  assert.equal(planF.precipSummary, 'Low modeled precipitation over the next 12 hours');
   assert.match(planF.trendSummary, /Feels warming 81° → 90°/);
 
   const base = planF.fullDayLayers.find((l) => l.slot === 'base');
@@ -169,5 +169,5 @@ test('buildTwelveHourOutfitPlan handles freezing snow conditions and sparse hour
   );
   const imperialRainPlan = buildTwelveHourOutfitPlan(makeBundle(lowProbWetHourly), 'F', 'mph', 'mi');
   const imperialOuter = imperialRainPlan.fullDayLayers.find((l) => l.slot === 'outer');
-  assert.ok(imperialOuter && /in rainfall expected/.test(imperialOuter.reason));
+  assert.ok(imperialOuter && /in precipitation expected/.test(imperialOuter.reason));
 });

@@ -3,6 +3,7 @@ import type {
   AqiCategory,
   AqiScale,
   BestOutdoorWindow,
+  ClockFormat,
   CurrentWeatherData,
   DailyPoint,
   DistanceUnit,
@@ -629,6 +630,28 @@ export function getMoonPhaseInfo(
   };
 }
 
+export function normalizeAirQuality(rawAqi: Record<string, unknown> | null): AirQualityData {
+  const aqiCurrent = (rawAqi?.current as Record<string, unknown> | undefined) ?? undefined;
+  const usAqi = nonnegative(aqiCurrent?.us_aqi);
+  const europeanAqi = nonnegative(aqiCurrent?.european_aqi);
+  const pm25 = nonnegative(aqiCurrent?.pm2_5);
+  const pm10 = nonnegative(aqiCurrent?.pm10);
+  const ozone = nonnegative(aqiCurrent?.ozone);
+  const nitrogenDioxide = nonnegative(aqiCurrent?.nitrogen_dioxide);
+
+  return {
+    time: typeof aqiCurrent?.time === 'string' ? aqiCurrent.time : null,
+    usAqi,
+    europeanAqi,
+    pm25,
+    pm10,
+    ozone,
+    nitrogenDioxide,
+    available: [usAqi, europeanAqi, pm25, pm10, ozone, nitrogenDioxide].some(value => value !== null),
+  };
+
+}
+
 // --- Open-Meteo Validation & Normalization ---
 
 function asFiniteNumber(v: unknown): number | null {
@@ -636,6 +659,11 @@ function asFiniteNumber(v: unknown): number | null {
 }
 
 // Keep the reported code unless all three observations support a dry scene.
+function nonnegative(v: unknown, max = Infinity): number | null {
+  const value = asFiniteNumber(v);
+  return value !== null && value >= 0 && value <= max ? value : null;
+}
+
 function reconcileWeatherCode(point: CurrentWeatherData | HourlyPoint): number {
   const { weatherCode, precipitationProbability, precipitationMm, cloudCoverPct } = point;
   if (weatherCode !== 51 && weatherCode !== 53 && weatherCode !== 55) return weatherCode;
@@ -658,7 +686,7 @@ export function normalizeOpenMeteoWeather(
   const hourlyRaw = rawForecast.hourly as Record<string, unknown> | undefined;
   const dailyRaw = rawForecast.daily as Record<string, unknown> | undefined;
 
-  if (!currentRaw || typeof currentRaw.temperature_2m !== 'number' || typeof currentRaw.time !== 'string') {
+  if (!currentRaw || typeof currentRaw.temperature_2m !== 'number' || !Number.isFinite(currentRaw.temperature_2m) || typeof currentRaw.time !== 'string') {
     throw new Error('Forecast response is missing current temperature observations.');
   }
 
@@ -694,15 +722,15 @@ export function normalizeOpenMeteoWeather(
       temperatureC: temp,
       apparentTemperatureC: asFiniteNumber(hApp[i]),
       relativeHumidity: asFiniteNumber(hHum[i]),
-      precipitationProbability: asFiniteNumber(hPrecipProb[i]),
-      precipitationMm: asFiniteNumber(hPrecip[i]),
-      weatherCode: asFiniteNumber(hCode[i]) ?? 0,
-      windSpeedKmh: asFiniteNumber(hWind[i]),
+      precipitationProbability: nonnegative(hPrecipProb[i], 100),
+      precipitationMm: nonnegative(hPrecip[i]),
+      weatherCode: asFiniteNumber(hCode[i]) ?? -1,
+      windSpeedKmh: nonnegative(hWind[i]),
       windDirectionDeg: asFiniteNumber(hWindDir[i]),
-      uvIndex: asFiniteNumber(hUv[i]),
-      visibilityMeters: asFiniteNumber(hVis[i]),
+      uvIndex: nonnegative(hUv[i]),
+      visibilityMeters: nonnegative(hVis[i]),
       pressureMslHpa: asFiniteNumber(hPress[i]),
-      cloudCoverPct: asFiniteNumber(hCloud[i]),
+      cloudCoverPct: nonnegative(hCloud[i], 100),
       isDay: hDay[i] === 1 || hDay[i] === true,
     };
     point.weatherCode = reconcileWeatherCode(point);
@@ -735,17 +763,17 @@ export function normalizeOpenMeteoWeather(
     temperatureC: currentRaw.temperature_2m,
     apparentTemperatureC: asFiniteNumber(currentRaw.apparent_temperature) ?? currentRaw.temperature_2m,
     relativeHumidity: asFiniteNumber(currentRaw.relative_humidity_2m),
-    weatherCode: asFiniteNumber(currentRaw.weather_code) ?? 0,
+    weatherCode: asFiniteNumber(currentRaw.weather_code) ?? -1,
     isDay: currentRaw.is_day === 1 || currentRaw.is_day === true,
-    windSpeedKmh: asFiniteNumber(currentRaw.wind_speed_10m),
+    windSpeedKmh: nonnegative(currentRaw.wind_speed_10m),
     windDirectionDeg: asFiniteNumber(currentRaw.wind_direction_10m),
-    windGustsKmh: asFiniteNumber(currentRaw.wind_gusts_10m),
+    windGustsKmh: nonnegative(currentRaw.wind_gusts_10m),
     pressureMslHpa: asFiniteNumber(currentRaw.pressure_msl) ?? asFiniteNumber(currentRaw.surface_pressure),
-    precipitationMm: asFiniteNumber(currentRaw.precipitation),
-    cloudCoverPct: asFiniteNumber(currentRaw.cloud_cover),
+    precipitationMm: nonnegative(currentRaw.precipitation),
+    cloudCoverPct: nonnegative(currentRaw.cloud_cover, 100),
     visibilityMeters: matchedHour?.visibilityMeters ?? null,
     uvIndex: matchedHour?.uvIndex ?? null,
-    precipitationProbability: asFiniteNumber(currentRaw.precipitation_probability) ??
+    precipitationProbability: nonnegative(currentRaw.precipitation_probability, 100) ??
       (matchedCurrentHourExactly ? matchedHour?.precipitationProbability ?? null : null),
   };
   current.weatherCode = reconcileWeatherCode(current);
@@ -800,39 +828,20 @@ export function normalizeOpenMeteoWeather(
     const hasSolarEvents = dSunrise[i] !== dSunset[i];
     daily.push({
       date,
-      weatherCode: asFiniteNumber(dCode[i]) ?? 0,
+      weatherCode: asFiniteNumber(dCode[i]) ?? -1,
       tempMaxC: maxC,
       tempMinC: minC,
       apparentMaxC: asFiniteNumber(dAppMax[i]),
       apparentMinC: asFiniteNumber(dAppMin[i]),
       sunrise: hasSolarEvents && typeof dSunrise[i] === 'string' ? (dSunrise[i] as string) : null,
       sunset: hasSolarEvents && typeof dSunset[i] === 'string' ? (dSunset[i] as string) : null,
-      uvIndexMax: asFiniteNumber(dUv[i]),
-      precipitationProbabilityMax: asFiniteNumber(dPrecipProb[i]),
-      precipitationSumMm: asFiniteNumber(dPrecipSum[i]),
-      windSpeedMaxKmh: asFiniteNumber(dWindMax[i]),
+      uvIndexMax: nonnegative(dUv[i]),
+      precipitationProbabilityMax: nonnegative(dPrecipProb[i], 100),
+      precipitationSumMm: nonnegative(dPrecipSum[i]),
+      windSpeedMaxKmh: nonnegative(dWindMax[i]),
     });
   }
 
-  // Normalize Air Quality
-  const aqiCurrent = (rawAqi?.current as Record<string, unknown> | undefined) ?? undefined;
-  const usAqi = asFiniteNumber(aqiCurrent?.us_aqi);
-  const europeanAqi = asFiniteNumber(aqiCurrent?.european_aqi);
-  const pm25 = asFiniteNumber(aqiCurrent?.pm2_5);
-  const pm10 = asFiniteNumber(aqiCurrent?.pm10);
-  const ozone = asFiniteNumber(aqiCurrent?.ozone);
-  const nitrogenDioxide = asFiniteNumber(aqiCurrent?.nitrogen_dioxide);
-
-  const airQuality: AirQualityData = {
-    time: typeof aqiCurrent?.time === 'string' ? aqiCurrent.time : null,
-    usAqi,
-    europeanAqi,
-    pm25,
-    pm10,
-    ozone,
-    nitrogenDioxide,
-    available: usAqi !== null || europeanAqi !== null || pm25 !== null,
-  };
 
   return {
     location: { ...location, timezone },
@@ -841,7 +850,7 @@ export function normalizeOpenMeteoWeather(
     current,
     hourly: next24Hourly,
     daily,
-    airQuality,
+    airQuality: normalizeAirQuality(rawAqi),
     fetchedAt,
   };
 }
@@ -883,126 +892,40 @@ export function buildNaturalSummary(
   return `${parts.join(' ')}${tail.length > 0 ? `, ${tail.join(' and ')}` : ''}.`;
 }
 
-// --- Gen Z Signature Feature 1: Today's Vibe ---
-
+// --- Current conditions summary ---
 export function getTodaysVibe(
   bundle: WeatherBundle,
   liveLocalIso?: string | null,
-  liveIsDay?: boolean
+  liveIsDay?: boolean,
+  windUnit: WindUnit = 'kmh',
+  distanceUnit: DistanceUnit = 'km'
 ): VibeResult {
-  const { weatherCode, temperatureC, windSpeedKmh, cloudCoverPct, visibilityMeters } = bundle.current;
-  const isDay = liveIsDay ?? bundle.current.isDay;
-  const cond = getWeatherCondition(weatherCode, isDay);
-  const today = bundle.daily[0];
-  const rainMax = today?.precipitationProbabilityMax ?? bundle.current.precipitationProbability ?? 0;
-  const effectiveIso = liveLocalIso && liveLocalIso.includes('T') ? liveLocalIso : bundle.current.time;
-
-  // Check if within ~90 minutes before sunset
-  if (isDay && today?.sunset && effectiveIso.includes('T') && today.sunset.includes('T')) {
-    const parseMin = (iso: string) => {
-      const [h, m] = iso.split('T')[1].split(':').map(Number);
-      return h * 60 + m;
-    };
-    const minsToSunset = parseMin(today.sunset) - parseMin(effectiveIso);
-    if (minsToSunset >= 10 && minsToSunset <= 90 && (cond.atmosphere === 'sunny' || cond.atmosphere === 'cloudy')) {
-      return {
-        headline: 'Golden-hour incoming',
-        subline: `Sunset hits at ${formatLocalIsoHour(today.sunset, true)} — prime light for a quick walk.`,
-        toneLabel: 'Evening window',
-      };
-    }
+  const { weatherCode, windSpeedKmh, cloudCoverPct, visibilityMeters } = bundle.current;
+  const day = liveIsDay ?? bundle.current.isDay;
+  const condition = getWeatherCondition(weatherCode, day);
+  const rain = bundle.daily[0]?.precipitationProbabilityMax ?? bundle.current.precipitationProbability;
+  const sunset = bundle.daily[0]?.sunset;
+  const localTime = liveLocalIso ?? bundle.current.time;
+  const details = [
+    cloudCoverPct !== null ? `${Math.round(cloudCoverPct)}% cloud cover` : '',
+    windSpeedKmh !== null ? `wind ${formatWind(windSpeedKmh, windUnit)}` : '',
+    visibilityMeters !== null && visibilityMeters < 6000 ? `visibility ${formatVisibility(visibilityMeters, distanceUnit)}` : '',
+    rain !== null ? `today’s peak precipitation probability ${Math.round(rain)}%` : '',
+  ].filter(Boolean);
+  if (day && sunset && sunset.slice(0, 10) === localTime.slice(0, 10)) {
+    details.push(`sunset ${formatLocalIsoHour(sunset, true)}`);
   }
-
-  if (cond.atmosphere === 'thunderstorm') {
-    return {
-      headline: 'Stay-in playlist weather',
-      subline: 'Thunderstorms in the area — best enjoyed indoors behind a window.',
-      toneLabel: 'Storm alert',
-    };
-  }
-
-  if (cond.atmosphere === 'snow') {
-    return {
-      headline: 'Frost mode activated',
-      subline: 'Snowy skies outside — warm drinks and insulated layers are the move.',
-      toneLabel: 'Winter chill',
-    };
-  }
-
-  if (cond.atmosphere === 'rainy' || rainMax >= 65) {
-    return {
-      headline: 'Rain-check energy today',
-      subline:
-        rainMax >= 65
-          ? `Up to ${Math.round(rainMax)}% rain probability today — keep plans flexible and pack an umbrella.`
-          : 'Wet streets and moody skies — solid excuse for a slow coffee run.',
-      toneLabel: 'Rainy mood',
-    };
-  }
-
-  if (!isDay && cond.atmosphere === 'clear-night') {
-    const hasHighClouds = cloudCoverPct !== null && cloudCoverPct >= 40;
-    const isHazy = visibilityMeters !== null && visibilityMeters < 6000;
-    const isBreezy = (windSpeedKmh ?? 0) >= 24;
-    if (hasHighClouds) {
-      return {
-        headline: temperatureC <= 8 ? 'Crisp, partly cloudy night' : 'Mild evening, broken clouds',
-        subline: `Patchy cloud cover (${Math.round(cloudCoverPct)}%) drifting overhead after dark.`,
-        toneLabel: 'After dark',
-      };
-    }
-    return {
-      headline: temperatureC <= 8 ? 'Crisp stargazer night' : 'Clear night, calm skies',
-      subline: isHazy
-        ? 'Clear overhead with some light surface haze after dark.'
-        : isBreezy
-          ? 'Clear night skies with a steady breeze — grab a wind-blocking layer.'
-          : 'Low cloud cover tonight — quiet air and sharp visibility after dark.',
-      toneLabel: 'After dark',
-    };
-  }
-
-  if (cond.atmosphere === 'sunny') {
-    if (temperatureC >= 31) {
-      return {
-        headline: 'Peak summer heat',
-        subline: 'High temperatures and open skies — hydrate early and seek shade midday.',
-        toneLabel: 'Hot & bright',
-      };
-    }
-    if (temperatureC >= 18 && temperatureC < 31) {
-      return {
-        headline: 'Main character sunshine',
-        subline: 'Clear skies and comfortable warmth — ideal weather for stepping out.',
-        toneLabel: 'Prime daylight',
-      };
-    }
-    return {
-      headline: 'Bright skies, crisp air',
-      subline:
-        (windSpeedKmh ?? 0) >= 14
-          ? 'Full sun with a cooler breeze — sunglasses and a light layer pair well.'
-          : 'Full sun with crisp, calm air — sunglasses and a light layer pair well.',
-      toneLabel: 'Crisp & sunny',
-    };
-  }
-
-  if ((windSpeedKmh ?? 0) >= 30) {
-    return {
-      headline: 'Breezy chaos outside',
-      subline: 'Gusty conditions right now — skip the loose hat and zip up a windbreaker.',
-      toneLabel: 'Windy',
-    };
-  }
-
   return {
-    headline: 'Cloudy skies, cozy vibes',
-    subline: 'Soft overcast light with steady temperatures — low-glare weather for getting things done.',
-    toneLabel: 'Soft overcast',
+    headline: condition.label,
+    subline: details.length ? `Model estimates: ${details.join(' · ')}.` : 'Additional forecast readings are unavailable.',
+    toneLabel: day ? 'Daytime outlook' : 'Night outlook',
   };
 }
 
-// --- Gen Z Signature Feature 2: Outfit Suggestions ---
+function highestReported(values: (number | null | undefined)[]): number | null {
+  const known = values.filter((value): value is number => value != null && Number.isFinite(value));
+  return known.length ? Math.max(...known) : null;
+}
 
 export function getOutfitRecommendations(
   bundle: WeatherBundle,
@@ -1011,12 +934,9 @@ export function getOutfitRecommendations(
 ): OutfitRecommendation {
   const feelsC = bundle.current.apparentTemperatureC;
   const feelsStr = `${formatTemp(feelsC, tempUnit)}${tempUnit}`;
-  const windKmh = bundle.current.windSpeedKmh ?? 0;
-  const uv = Math.max(bundle.current.uvIndex ?? 0, bundle.daily[0]?.uvIndexMax ?? 0);
-  const rainProb = Math.max(
-    bundle.current.precipitationProbability ?? 0,
-    bundle.daily[0]?.precipitationProbabilityMax ?? 0
-  );
+  const windKmh = bundle.current.windSpeedKmh;
+  const uv = highestReported([bundle.current.uvIndex, bundle.daily[0]?.uvIndexMax]);
+  const rainProb = highestReported([bundle.current.precipitationProbability, bundle.daily[0]?.precipitationProbabilityMax]);
   const cond = getWeatherCondition(bundle.current.weatherCode, bundle.current.isDay);
 
   const items: OutfitRecommendation['items'] = [];
@@ -1059,11 +979,11 @@ export function getOutfitRecommendations(
     });
   }
 
-  if (rainProb >= 40 || cond.atmosphere === 'rainy' || cond.atmosphere === 'thunderstorm') {
+  if ((rainProb !== null && rainProb >= 40) || cond.atmosphere === 'rainy' || cond.atmosphere === 'thunderstorm') {
     items.push({
       category: 'Rain gear',
       suggestion: 'Compact umbrella and water-resistant shell or footwear',
-      reason: `Rain probability reaches ${Math.round(rainProb)}%`,
+      reason: rainProb === null ? 'Precipitation signal. Probability unavailable.' : `Peak precipitation probability ${Math.round(rainProb)}%`,
     });
   } else if (cond.atmosphere === 'snow') {
     items.push({
@@ -1071,7 +991,7 @@ export function getOutfitRecommendations(
       suggestion: 'Waterproof boots with solid grip and warm socks',
       reason: 'Snowy or icy ground conditions expected',
     });
-  } else if (windKmh >= 24) {
+  } else if ((windKmh !== null && windKmh >= 24)) {
     items.push({
       category: 'Wind protection',
       suggestion: 'Wind-resistant shell or zip-up outer layer',
@@ -1081,35 +1001,36 @@ export function getOutfitRecommendations(
     items.push({
       category: 'Footwear',
       suggestion: 'Everyday sneakers or comfortable walking shoes',
-      reason: 'Low precipitation risk and calm footing',
+      reason: rainProb === null || windKmh === null ? 'Precipitation or wind forecast unavailable' : 'No rain or wind gear indicated by the available forecast',
     });
   }
 
-  if (bundle.current.isDay && uv >= 6) {
+  if (bundle.current.isDay && (uv !== null && uv >= 6)) {
     items.push({
       category: 'Sun protection',
       suggestion: 'Sunglasses, cap, and broad-spectrum SPF',
       reason: `Peak UV index reaches ${uv.toFixed(1)}`,
     });
-  } else if (bundle.current.isDay && uv >= 3) {
+  } else if (bundle.current.isDay && (uv !== null && uv >= 3)) {
     items.push({
       category: 'Sun protection',
       suggestion: 'Sunglasses and optional light SPF for longer outdoor time',
       reason: `Moderate UV index (${uv.toFixed(1)})`,
     });
   } else {
-    const tempSwingC = bundle.daily[0] ? bundle.daily[0].tempMaxC - bundle.daily[0].tempMinC : 0;
-    const tempSwingDisplay = tempUnit === 'F' ? Math.round((tempSwingC * 9) / 5) : Math.round(tempSwingC);
+    const day = bundle.daily[0];
+    const tempSwingC = day ? day.tempMaxC - day.tempMinC : null;
+    const tempSwingDisplay = tempSwingC === null ? null : Math.round(tempUnit === 'F' ? tempSwingC * 9 / 5 : tempSwingC);
     items.push({
       category: 'Evening tip',
       suggestion:
-        tempSwingC >= 9
+        tempSwingC !== null && tempSwingC >= 9
           ? 'Bring an extra layer if staying out past sunset'
-          : 'Temperatures stay relatively steady across the day',
+          : tempSwingC === null ? 'Check the evening forecast when available' : 'Temperatures stay relatively steady across the day',
       reason:
-        tempSwingC >= 9
+        tempSwingC !== null && tempSwingC >= 9
           ? `Day-to-night temperature swing is ${tempSwingDisplay}°${tempUnit}`
-          : 'Minimal day-to-night temperature shift',
+          : tempSwingC === null ? 'Daily temperature range unavailable' : 'Minimal day-to-night temperature shift',
     });
   }
 
@@ -1125,7 +1046,8 @@ export function getOutfitRecommendations(
 export function computeBestOutdoorWindow(
   hourly: HourlyPoint[],
   tempUnit: TemperatureUnit,
-  windUnit: WindUnit = 'kmh'
+  windUnit: WindUnit = 'kmh',
+  safetyReasons: readonly string[] = []
 ): BestOutdoorWindow {
   const tempRangeText = tempUnit === 'F' ? '59°F–77°F' : '15°C–25°C';
   const windLimitText = windUnit === 'mph' ? '≤ 12 mph' : '≤ 20 km/h';
@@ -1139,26 +1061,12 @@ export function computeBestOutdoorWindow(
     'Based on hourly model forecasts; local conditions can shift quickly and no outdoor window is guaranteed safe.';
 
   const candidates = hourly.slice(0, 18);
-  if (candidates.length < 2) {
-    return {
-      available: false,
-      startTime: null,
-      endTime: null,
-      summary: 'Insufficient upcoming hourly forecast data to evaluate an outdoor window.',
-      avgTempC: null,
-      maxRainProb: null,
-      avgWindKmh: null,
-      maxUv: null,
-      criteria,
-      disclaimer,
-    };
-  }
-
   const scoreHour = (h: HourlyPoint): number => {
+    const rain = h.precipitationProbability;
+    const wind = h.windSpeedKmh;
+    if (rain === null || wind === null || h.weatherCode < 0) return -Infinity;
     let score = 100;
-    const rain = h.precipitationProbability ?? 0;
-    const wind = h.windSpeedKmh ?? 0;
-    const uv = h.uvIndex ?? 0;
+    const uv = h.uvIndex;
     const temp = h.temperatureC;
 
     // Penalize severe weather codes heavily
@@ -1177,7 +1085,7 @@ export function computeBestOutdoorWindow(
     if (wind > 20) score -= (wind - 20) * 1.4;
 
     // UV penalty
-    if (uv > 6) score -= (uv - 6) * 5.5;
+    if (uv !== null && uv > 6) score -= (uv - 6) * 5.5;
 
     // Slight preference for daylight hours for outdoor errands/walks
     if (!h.isDay) score -= 12;
@@ -1203,6 +1111,21 @@ export function computeBestOutdoorWindow(
     }
   }
 
+  if (safetyReasons.length || bestScore === -Infinity) {
+    return {
+      available: false,
+      startTime: null,
+      endTime: null,
+      summary: safetyReasons.length ? 'Outdoor timing guidance is paused while the warning or air-quality concern applies.' : 'Insufficient upcoming weather readings to evaluate a complete outdoor window.',
+      avgTempC: null,
+      maxRainProb: null,
+      avgWindKmh: null,
+      maxUv: null,
+      criteria,
+      disclaimer,
+    };
+  }
+
   const slice = candidates.slice(bestIdx, bestIdx + windowSize);
   const avgTempC = slice.reduce((acc, h) => acc + h.temperatureC, 0) / slice.length;
   const rainProbs = slice
@@ -1214,8 +1137,11 @@ export function computeBestOutdoorWindow(
   const uvs = slice.map((h) => h.uvIndex).filter((v): v is number => v !== null);
   const maxUv = uvs.length > 0 ? Math.max(...uvs) : null;
 
-  const startStr = formatLocalIsoHour(slice[0].time);
-  const endStr = formatLocalIsoHour(slice[slice.length - 1].time);
+  const start = slice[0].time;
+  const end = slice[slice.length - 1].time;
+  const crossMidnight = start.slice(0, 10) !== end.slice(0, 10);
+  const startStr = formatLocalIsoHour(start);
+  const endStr = formatLocalIsoHour(end) + (crossMidnight ? ' next day' : '');
   const rainText = maxRainProb !== null ? ` with ${Math.round(maxRainProb)}% peak rain chance` : '';
 
   const summary =
@@ -1243,7 +1169,7 @@ export function classifyAqi(value: number | null, scale: AqiScale): AqiCategory 
   const scaleName = scale === 'us' ? 'US EPA AQI' : 'European AQI (EAQI)';
   const scaleRange = scale === 'us' ? '0–500 scale' : '0–100+ scale';
 
-  if (value === null || !Number.isFinite(value)) {
+  if (value === null || !Number.isFinite(value) || value < 0) {
     return {
       label: 'Unavailable',
       guidance: 'Air quality telemetry is currently unavailable for this location.',
@@ -1386,6 +1312,25 @@ export function computePressureTrend(hourly: HourlyPoint[]): 'Rising' | 'Falling
 export function formatLocationSubtitle(loc: GeoLocation): string {
   const parts = [loc.admin2, loc.admin1, loc.country].filter((p): p is string => Boolean(p && p.trim() && p !== loc.name));
   return [...new Set(parts)].join(', ');
+}
+
+export function cachedForecastMessage(
+  bundle: Pick<WeatherBundle, 'fromCache' | 'fetchedAt' | 'timezone'>,
+  clockFormat: ClockFormat = '12h'
+): string | null {
+  if (!bundle.fromCache) return null;
+  const observed = new Date(bundle.fetchedAt);
+  const prefix = 'Stale / Cached forecast — last updated';
+  if (!Number.isFinite(observed.getTime())) return `${prefix} time unavailable`;
+  try {
+    const local = new Intl.DateTimeFormat(undefined, {
+      timeZone: bundle.timezone, dateStyle: 'medium', timeStyle: 'short',
+      hour12: clockFormat === '12h',
+    }).format(observed);
+    return `${prefix} ${local} (${bundle.timezone})`;
+  } catch {
+    return `${prefix} ${observed.toISOString()} (UTC)`;
+  }
 }
 
 export function formatRelativeUpdated(fetchedAt: number, nowMs = Date.now()): { text: string; isStale: boolean } {

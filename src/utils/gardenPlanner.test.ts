@@ -62,7 +62,7 @@ test('buildSevenDayGardenPlan recommends deep watering and warm-season crops dur
   assert.equal(plan.available, true);
   assert.equal(plan.cropTier, 'warm-season');
   assert.equal(plan.wateringStatus, 'heavy');
-  assert.ok(plan.supplementalWaterMm >= 25);
+  assert.ok(plan.supplementalWaterMm !== null && plan.supplementalWaterMm >= 25);
   assert.match(plan.wateringSummary, /in/);
   assert.equal(plan.days[0].wateringAction, 'deep-water');
   assert.equal(plan.frostNightsCount, 0);

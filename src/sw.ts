@@ -57,11 +57,11 @@ registerRoute(
   })
 );
 
-// Cache Storage persists full request URLs. Keep precise coordinate queries out
-// of Workbox, including its expiration index. Saved forecasts also have a local fallback.
+// The forecast service owns freshness and stale labeling. Cache only geocoding here,
+// so a network failure cannot surface a cached forecast as a new observation.
 registerRoute(
   ({ url }) => url.protocol === 'https:' &&
-    /^(api|air-quality-api|geocoding-api)\.open-meteo\.com$/i.test(url.hostname) &&
+    /^geocoding-api\.open-meteo\.com$/i.test(url.hostname) &&
     ['latitude', 'longitude'].every(key => {
       const coordinate = url.searchParams.get(key);
       return coordinate === null || /^-?\d+(?:\.\d{1,2})?$/.test(coordinate);

@@ -1,3 +1,4 @@
+import { getWeatherSafety, officialWarningUrl } from './weatherSafety';
 import type {
   AlertFeedStatus,
   GeoLocation,
@@ -126,6 +127,12 @@ export function buildWeatherContextSummary(
     return lines.join('\n').slice(0, MAX_WEATHER_CONTEXT_CHARS);
   }
 
+  const safety = getWeatherSafety(bundle, alertStatus);
+  if (safety.reasons.length) {
+    lines.unshift(`Outdoor safety constraints: ${safety.reasons.join('; ')}. ${safety.guidance} Never recommend a safe or ideal outdoor window while these apply.`);
+    for (const warning of safety.warnings) lines.push(`Official warning: ${warning.event} — ${officialWarningUrl(warning)}`);
+  }
+
   const cond = getWeatherCondition(bundle.current.weatherCode, bundle.current.isDay);
   const today = bundle.daily[0];
   const aqiValue =
@@ -137,12 +144,12 @@ export function buildWeatherContextSummary(
   );
 
   lines.push(
-    `Current conditions: ${cond.label}, Temp ${formatTemp(bundle.current.temperatureC, prefs.tempUnit)}, Feels like ${formatTemp(bundle.current.apparentTemperatureC, prefs.tempUnit)}, Humidity ${bundle.current.relativeHumidity ?? 'N/A'}%, Wind ${formatWind(bundle.current.windSpeedKmh, prefs.windUnit)}${bundle.current.windGustsKmh !== null ? ` (gusts ${formatWind(bundle.current.windGustsKmh, prefs.windUnit)})` : ''}, Rain chance ${bundle.current.precipitationProbability ?? 'N/A'}%, Precip ${bundle.current.precipitationMm ?? 0} mm, UV ${bundle.current.uvIndex ?? 'N/A'}, Pressure ${formatPressure(bundle.current.pressureMslHpa, prefs.pressureUnit)}, Visibility ${formatVisibility(bundle.current.visibilityMeters, prefs.distanceUnit)}, Cloud cover ${bundle.current.cloudCoverPct ?? 'N/A'}%.`
+    `Current conditions: ${cond.label}, Temp ${formatTemp(bundle.current.temperatureC, prefs.tempUnit)}, Feels like ${formatTemp(bundle.current.apparentTemperatureC, prefs.tempUnit)}, Humidity ${bundle.current.relativeHumidity ?? 'N/A'}%, Wind ${formatWind(bundle.current.windSpeedKmh, prefs.windUnit)}${bundle.current.windGustsKmh !== null ? ` (gusts ${formatWind(bundle.current.windGustsKmh, prefs.windUnit)})` : ''}, Rain chance ${bundle.current.precipitationProbability ?? 'N/A'}%, Precip ${bundle.current.precipitationMm ?? 'unavailable'} mm, UV ${bundle.current.uvIndex ?? 'N/A'}, Pressure ${formatPressure(bundle.current.pressureMslHpa, prefs.pressureUnit)}, Visibility ${formatVisibility(bundle.current.visibilityMeters, prefs.distanceUnit)}, Cloud cover ${bundle.current.cloudCoverPct ?? 'N/A'}%.`
   );
 
   if (today) {
     lines.push(
-      `Today's range: High ${formatTemp(today.tempMaxC, prefs.tempUnit)}, Low ${formatTemp(today.tempMinC, prefs.tempUnit)}, Max rain prob ${today.precipitationProbabilityMax ?? 'N/A'}%, Total rain ${today.precipitationSumMm ?? 0} mm, Max UV ${today.uvIndexMax ?? 'N/A'}, Sunrise ${today.sunrise ?? 'N/A'}, Sunset ${today.sunset ?? 'N/A'}.`
+      `Today's range: High ${formatTemp(today.tempMaxC, prefs.tempUnit)}, Low ${formatTemp(today.tempMinC, prefs.tempUnit)}, Max rain prob ${today.precipitationProbabilityMax ?? 'N/A'}%, Total rain ${today.precipitationSumMm ?? 'unavailable'} mm, Max UV ${today.uvIndexMax ?? 'N/A'}, Sunrise ${today.sunrise ?? 'N/A'}, Sunset ${today.sunset ?? 'N/A'}.`
     );
   }
 
@@ -176,7 +183,7 @@ export function buildWeatherContextSummary(
       .map((h) => {
         const hh = h.time.slice(11, 16) || h.time;
         const hc = getWeatherCondition(h.weatherCode, h.isDay);
-        return `${hh} ${formatTemp(h.temperatureC, prefs.tempUnit)} ${hc.shortLabel} (${h.precipitationProbability ?? 0}% rain)`;
+        return `${hh} ${formatTemp(h.temperatureC, prefs.tempUnit)} ${hc.shortLabel} (${h.precipitationProbability === null ? 'precipitation probability unavailable' : h.precipitationProbability + '% precipitation probability'})`;
       })
       .join(' | ');
     lines.push(`Next 12h highlights: ${compactHours}.`);
@@ -188,7 +195,7 @@ export function buildWeatherContextSummary(
     const compactDays = nextDays
       .map((d) => {
         const dc = getWeatherCondition(d.weatherCode, true);
-        return `${d.date}: ${dc.shortLabel} ${formatTemp(d.tempMinC, prefs.tempUnit)}–${formatTemp(d.tempMaxC, prefs.tempUnit)} (${d.precipitationProbabilityMax ?? 0}% rain)`;
+        return `${d.date}: ${dc.shortLabel} ${formatTemp(d.tempMinC, prefs.tempUnit)}–${formatTemp(d.tempMaxC, prefs.tempUnit)} (${d.precipitationProbabilityMax === null ? 'rain probability unavailable' : d.precipitationProbabilityMax + '% rain probability'})`;
       })
       .join(' | ');
     lines.push(`5-day outlook: ${compactDays}.`);
@@ -230,7 +237,7 @@ export function buildStarterPrompts(
     const topAlert = activeAlerts[0];
     return [
       `Explain the ${topAlert.event} alert in ${city} and what precautions to take.`,
-      `When is the safest window to be outside in ${city} today?`,
+      `What conditions should I check before going outside in ${city} today?`,
       `What should I wear and pack for ${city} over the next 12 hours?`,
       `How is the air quality and visibility affecting outdoor plans in ${city}?`,
     ];

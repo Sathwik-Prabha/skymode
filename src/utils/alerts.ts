@@ -113,6 +113,8 @@ export function normalizeNwsAlerts(raw: unknown, nowMs = Date.now()): WeatherAle
       instruction,
       areaDesc,
       senderName,
+      issued: typeof props.sent === 'string' ? props.sent : null,
+      ends: typeof props.ends === 'string' ? props.ends : null,
       effective,
       expires,
       source: 'nws',
@@ -124,16 +126,17 @@ export function normalizeNwsAlerts(raw: unknown, nowMs = Date.now()): WeatherAle
 }
 
 /**
- * Inspects real Open-Meteo current, 12-hour forecast, and air quality telemetry to generate
+ * Inspects Open-Meteo current and 12-hour forecast estimates to generate
  * clearly-labeled forecast-based notices globally (since Open-Meteo has no native government CAP alerts endpoint).
  * Never claims official issuance and never fabricates expiration timestamps.
  */
 export function deriveOpenMeteoAdvisories(bundle: WeatherBundle): WeatherAlert[] {
   const advisories: WeatherAlert[] = [];
   const next12h = bundle.hourly.slice(0, 12);
-  const { current, airQuality } = bundle;
+  const { current } = bundle;
   const locName = bundle.location.name;
 
+  const evaluatedAt = Number.isFinite(bundle.fetchedAt) ? new Date(bundle.fetchedAt).toISOString() : null;
   const currentOrSoonCodes = [current.weatherCode, ...next12h.map((h) => h.weatherCode)];
 
   // 1. Thunderstorm / Hail (WMO 95, 96, 99)
@@ -153,6 +156,7 @@ export function deriveOpenMeteoAdvisories(bundle: WeatherBundle): WeatherAlert[]
       instruction: 'Check your national meteorological service for official warnings and move indoors if thunder is audible.',
       areaDesc: locName,
       senderName: 'Open-Meteo forecast model',
+      issued: evaluatedAt,
       effective: current.time,
       expires: null,
       windowLabel: 'Next 12h forecast window',
@@ -174,6 +178,7 @@ export function deriveOpenMeteoAdvisories(bundle: WeatherBundle): WeatherAlert[]
       instruction: 'Use caution on roads and sidewalks, and verify official bulletins from your local weather agency.',
       areaDesc: locName,
       senderName: 'Open-Meteo forecast model',
+      issued: evaluatedAt,
       effective: current.time,
       expires: null,
       windowLabel: 'Next 12h forecast window',
@@ -195,6 +200,7 @@ export function deriveOpenMeteoAdvisories(bundle: WeatherBundle): WeatherAlert[]
       instruction: 'Allow extra travel time and dress in insulated waterproof layers.',
       areaDesc: locName,
       senderName: 'Open-Meteo forecast model',
+      issued: evaluatedAt,
       effective: current.time,
       expires: null,
       windowLabel: 'Next 12h forecast window',
@@ -204,22 +210,24 @@ export function deriveOpenMeteoAdvisories(bundle: WeatherBundle): WeatherAlert[]
   }
 
   // 4. Heavy Rain (WMO 65, 82 or hourly precip >= 10 mm)
-  const maxHourlyPrecip = Math.max(
-    current.precipitationMm ?? 0,
-    ...next12h.map((h) => h.precipitationMm ?? 0)
-  );
-  if (currentOrSoonCodes.some((c) => c === 65 || c === 82) || maxHourlyPrecip >= 10) {
+  // The Now slot can contain the shorter current observation interval.
+  // Use full hourly accumulations for hourly thresholds.
+  const hourlyAmounts = next12h.slice(1).flatMap(hour =>
+    hour.precipitationMm === null ? [] : [hour.precipitationMm]);
+  const maxHourlyPrecip = hourlyAmounts.length ? Math.max(...hourlyAmounts) : null;
+  if (currentOrSoonCodes.some((c) => c === 65 || c === 82) || (maxHourlyPrecip !== null && maxHourlyPrecip >= 10)) {
     advisories.push({
       id: `om-rain-${bundle.location.id}`,
       event: 'Forecast-based heavy rain notice',
-      severity: maxHourlyPrecip >= 20 ? 'severe' : 'moderate',
+      severity: (maxHourlyPrecip !== null && maxHourlyPrecip >= 20) ? 'severe' : 'moderate',
       urgency: 'Expected',
-      headline: `Heavy rainfall${maxHourlyPrecip >= 5 ? ` (up to ${maxHourlyPrecip.toFixed(1)} mm/h / ${(maxHourlyPrecip / 25.4).toFixed(2)} in/h)` : ''} is forecast for ${locName}.`,
+      headline: `Heavy rainfall${(maxHourlyPrecip !== null && maxHourlyPrecip >= 5) ? ` (up to ${maxHourlyPrecip.toFixed(1)} mm / ${(maxHourlyPrecip / 25.4).toFixed(2)} in in one hour)` : ''} is forecast for ${locName}.`,
       description:
-        'Inferred from live Open-Meteo precipitation rate and weather code data. Standing water and localized runoff are possible in low-lying areas.',
+        'Estimated from Open-Meteo hourly accumulations and weather codes. Standing water and localized runoff are possible in low-lying areas.',
       instruction: 'Avoid flooded underpasses and check official local drainage or transit updates.',
       areaDesc: locName,
       senderName: 'Open-Meteo forecast model',
+      issued: evaluatedAt,
       effective: current.time,
       expires: null,
       windowLabel: 'Next 12h forecast window',
@@ -247,6 +255,7 @@ export function deriveOpenMeteoAdvisories(bundle: WeatherBundle): WeatherAlert[]
       instruction: 'Secure loose outdoor objects and use caution when cycling or driving in exposed corridors.',
       areaDesc: locName,
       senderName: 'Open-Meteo forecast model',
+      issued: evaluatedAt,
       effective: current.time,
       expires: null,
       windowLabel: 'Next 12h forecast window',
@@ -277,6 +286,7 @@ export function deriveOpenMeteoAdvisories(bundle: WeatherBundle): WeatherAlert[]
       instruction: 'Stay hydrated, limit strenuous midday activity, and seek shaded or cooled indoor spaces.',
       areaDesc: locName,
       senderName: 'Open-Meteo forecast model',
+      issued: evaluatedAt,
       effective: current.time,
       expires: null,
       windowLabel: 'Next 12h forecast window',
@@ -295,32 +305,12 @@ export function deriveOpenMeteoAdvisories(bundle: WeatherBundle): WeatherAlert[]
       instruction: 'Wear insulated, wind-blocking outer layers and cover extremities when outdoors.',
       areaDesc: locName,
       senderName: 'Open-Meteo forecast model',
+      issued: evaluatedAt,
       effective: current.time,
       expires: null,
       windowLabel: 'Next 12h forecast window',
       source: 'open-meteo-derived',
       hazardKey: 'cold',
-    });
-  }
-
-  // 7. Unhealthy Air Quality (US EPA AQI >= 151)
-  if (airQuality.usAqi !== null && airQuality.usAqi >= 151) {
-    const isVeryUnhealthy = airQuality.usAqi >= 201;
-    advisories.push({
-      id: `om-aqi-${bundle.location.id}`,
-      event: isVeryUnhealthy ? 'Forecast-based very unhealthy air notice' : 'Forecast-based air quality notice',
-      severity: isVeryUnhealthy ? 'severe' : 'moderate',
-      urgency: 'Immediate',
-      headline: `Air quality reached ${Math.round(airQuality.usAqi)} on the US EPA AQI scale in ${locName}.`,
-      description: `Live Open-Meteo Air Quality telemetry reports elevated pollution${airQuality.pm25 !== null ? ` (PM2.5: ${airQuality.pm25.toFixed(1)} µg/m³)` : ''}.`,
-      instruction: 'Consider reducing prolonged or intense outdoor exertion and check official local air advisories.',
-      areaDesc: locName,
-      senderName: 'Open-Meteo Air Quality model',
-      effective: airQuality.time ?? current.time,
-      expires: null,
-      windowLabel: 'Current observation',
-      source: 'open-meteo-derived',
-      hazardKey: 'aqi',
     });
   }
 
@@ -337,6 +327,7 @@ export function deriveOpenMeteoAdvisories(bundle: WeatherBundle): WeatherAlert[]
       instruction: 'Use low-beam headlights and leave extra stopping distance while driving.',
       areaDesc: locName,
       senderName: 'Open-Meteo forecast model',
+      issued: evaluatedAt,
       effective: current.time,
       expires: null,
       windowLabel: 'Current observation',
@@ -373,18 +364,6 @@ export function mergeAndSortAlerts(
   });
 }
 
-function getTimezoneShortName(timezone: string, referenceDate = new Date()): string {
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone,
-      timeZoneName: 'short',
-    }).formatToParts(referenceDate);
-    return parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
-  } catch {
-    return '';
-  }
-}
-
 export function formatAlertTimestamp(iso: string | null | undefined, timezone: string): string {
   if (!iso) return '—';
   // If string lacks timezone offset (Open-Meteo local ISO), format directly without shifting
@@ -403,7 +382,7 @@ export function formatAlertTimestamp(iso: string | null | undefined, timezone: s
         parts.length === 3
           ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(refDate)
           : datePart;
-      const tzAbbr = getTimezoneShortName(timezone, refDate);
+      const tzAbbr = timezone;
       return `${monthDay}, ${h12}:${String(mm).padStart(2, '0')} ${period}${tzAbbr ? ` ${tzAbbr}` : ''}`;
     }
   }

@@ -13,7 +13,7 @@ Live weather with a sky that follows each city's local sunlight, clouds, and pre
 - **Ask AI.** The global Weather Assistant uses Gemini function calling to look up live conditions, seven-day forecasts, and US AQI for cities worldwide.
 - **Instant city search.** Popular Cities appear on focus. A public Cloudflare Worker queries Open-Meteo and Photon in parallel. The browser falls back to Open-Meteo if the Worker is unavailable. You can also type latitude and longitude to select a point directly.
 - **Trace-drizzle reconciliation.** Current and hourly conditions use cloud cover when drizzle has both a low probability and a trace accumulation. Real rain and storms retain their reported conditions.
-- **Forecast tools.** Compare and save cities, view precipitation radar and air quality, and check local weather alerts and climate insights.
+- **Forecast tools.** Compare and save cities, view precipitation forecast maps and air quality, and check local weather alerts and climate insights.
 
 ## Screenshots
 
@@ -68,3 +68,9 @@ Stop the development server before using port 3000 for preview. The production b
 4. For GitHub Pages, set the same public URL as a repository **Actions variable** and rebuild. If you use a different site origin, add it to the Worker allowlist.
 
 The Weather Assistant sends your prompt and selected weather context to the Worker. Saved cities and preferences stay in browser storage.
+
+### Notification delivery
+
+The static build supports local notifications while SKYMODE is open, subject to browser support and permission. For background delivery, build with `VITE_ENABLE_WEB_PUSH=true` and serve the app with the same-origin Express API and its configured VAPID keys. Deployments without that API can leave the flag unset.
+
+Only `VITE_GOOGLE_MAPS_API_KEY` configures browser Maps. Treat it as public and restrict it to the intended origins and API in Google Cloud. Keep Gemini, VAPID private, and other server credentials outside Vite-prefixed variables.

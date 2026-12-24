@@ -1,3 +1,5 @@
+import { WeatherSafetyNotice } from './WeatherSafetyNotice';
+import type { WeatherSafety } from '../utils/weatherSafety';
 import React, { useMemo, useState } from 'react';
 import { CloudRain, Layers, Shirt } from 'lucide-react';
 import type {
@@ -13,6 +15,7 @@ import { buildTwelveHourOutfitPlan } from '../utils/outfitPlanner';
 import { formatTemp } from '../utils/weather';
 
 interface OutfitPlannerCardProps {
+  safety?: WeatherSafety;
   bundle: WeatherBundle;
   tempUnit: TemperatureUnit;
   windUnit: WindUnit;
@@ -114,7 +117,7 @@ const TwelveHourTrendStrip: React.FC<TrendStripProps> = ({
 
         {/* Precipitation Probability Micro-Bars */}
         {hours.map((h, i) => {
-          if (h.precipProb < 15) return null;
+          if (h.precipProb === null || h.precipProb < 15) return null;
           const barH = Math.max(3, (h.precipProb / 100) * (plotH * 0.85));
           const barW = Math.min(10, stepW * 0.36);
           return (
@@ -185,6 +188,7 @@ const TwelveHourTrendStrip: React.FC<TrendStripProps> = ({
 };
 
 export const OutfitPlannerCard: React.FC<OutfitPlannerCardProps> = ({
+  safety,
   bundle,
   tempUnit,
   windUnit,
@@ -212,6 +216,7 @@ export const OutfitPlannerCard: React.FC<OutfitPlannerCardProps> = ({
       className="lg:col-span-6 rounded-3xl liquid-glass p-5 sm:p-6 flex flex-col justify-between gap-4"
     >
       <div>
+        <WeatherSafetyNotice safety={safety} />
         {/* Card Header */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">

@@ -112,8 +112,8 @@ export const HourlyForecast: React.FC<HourlyForecastProps> = React.memo(
         const tVal = temps[i];
         const x = padLeft + (i / (hourly.length - 1)) * plotW;
         const y = padTop + ((yMax - tVal) / ySpan) * plotH;
-        const rainPct = h.precipitationProbability ?? 0;
-        const rainBarH = (rainPct / 100) * (plotH * 0.42);
+        const rainPct = h.precipitationProbability;
+        const rainBarH = rainPct === null ? 0 : (rainPct / 100) * (plotH * 0.42);
         return { x, y, tVal, rainPct, rainBarH, hour: h, index: i };
       });
 
@@ -418,7 +418,7 @@ export const HourlyForecast: React.FC<HourlyForecastProps> = React.memo(
                         r={isSelected ? 6 : 3.5}
                         tabIndex={0}
                         role="button"
-                        aria-label={`${timeLbl}: ${pt.tVal}°${tempUnit}, ${Math.round(pt.rainPct)}% rain probability`}
+                        aria-label={`${timeLbl}: ${pt.tVal}°${tempUnit}, ${pt.rainPct === null ? 'precipitation probability unavailable' : Math.round(pt.rainPct) + '% precipitation probability'}`}
                         onClick={() => setSelectedIdx(pt.index)}
                         onMouseEnter={() => setSelectedIdx(pt.index)}
                         onFocus={() => setSelectedIdx(pt.index)}

@@ -26,6 +26,7 @@ const PLANTING_TONE: Record<GardenPlantingRating, string> = {
 };
 
 const WATERING_TONE: Record<GardenWateringStatus, string> = {
+  unavailable: 'text-slate-500 dark:text-slate-400',
   skip: 'text-sky-700 dark:text-[#5CE1E6]',
   light: 'text-emerald-700 dark:text-[#C8F560]',
   moderate: 'text-amber-700 dark:text-amber-300',
@@ -53,7 +54,7 @@ export const GardenPlannerCard: React.FC<GardenPlannerCardProps> = ({
   const activeDay = plan.days[selectedDayIdx] ?? plan.days[0] ?? null;
   const maxDayPrecip = Math.max(
     10,
-    ...plan.days.map((d) => d.precipMm)
+    ...plan.days.flatMap(d => d.precipMm === null ? [] : [d.precipMm])
   );
 
   if (!plan.available) {
@@ -141,7 +142,7 @@ export const GardenPlannerCard: React.FC<GardenPlannerCardProps> = ({
               Watering requirement
             </span>
             <span className={`font-semibold font-mono-num ${WATERING_TONE[plan.wateringStatus]}`}>
-              {plan.supplementalWaterMm > 0
+              {plan.supplementalWaterMm === null ? 'Unavailable' : plan.supplementalWaterMm > 0
                 ? `+${formatPrecipAmount(plan.supplementalWaterMm, distanceUnit)} needed`
                 : 'Covered by rain'}
             </span>
@@ -155,7 +156,7 @@ export const GardenPlannerCard: React.FC<GardenPlannerCardProps> = ({
               {plan.wateringHeadline}
             </h3>
             <span className="font-mono-num text-xs text-slate-500 dark:text-slate-400">
-              {formatPrecipAmount(plan.weeklyRainMm, distanceUnit)} /{' '}
+              {plan.weeklyRainMm === null ? 'Unavailable' : formatPrecipAmount(plan.weeklyRainMm, distanceUnit)} /{' '}
               {formatPrecipAmount(plan.weeklyTargetMm, distanceUnit)} target
             </span>
           </div>
@@ -168,7 +169,7 @@ export const GardenPlannerCard: React.FC<GardenPlannerCardProps> = ({
             >
               <div
                 className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 dark:from-[#5CE1E6] dark:to-[#C8F560] transition-all"
-                style={{ width: `${Math.max(4, plan.moistureCoveragePct)}%` }}
+                style={{ width: `${plan.moistureCoveragePct ?? 0}%` }}
               />
             </div>
             <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-[#A4AEBF]">
@@ -195,7 +196,7 @@ export const GardenPlannerCard: React.FC<GardenPlannerCardProps> = ({
           {plan.days.map((day, idx) => {
             const isSelected = idx === selectedDayIdx;
             const rainBarPct =
-              day.precipMm > 0 ? Math.max(12, Math.min(100, Math.round((day.precipMm / maxDayPrecip) * 100))) : 0;
+              day.precipMm !== null && day.precipMm > 0 ? Math.max(12, Math.min(100, Math.round((day.precipMm / maxDayPrecip) * 100))) : 0;
 
             return (
               <button
@@ -247,7 +248,7 @@ export const GardenPlannerCard: React.FC<GardenPlannerCardProps> = ({
                     )}
                   </div>
                   <span className="font-mono-num text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
-                    {day.precipMm > 0
+                    {day.precipMm === null ? 'Unavailable' : day.precipMm > 0
                       ? formatPrecipAmount(day.precipMm, distanceUnit)
                       : 'Dry'}
                   </span>
@@ -280,7 +281,7 @@ export const GardenPlannerCard: React.FC<GardenPlannerCardProps> = ({
               {activeDay.dayGuidance}
             </p>
             <span className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
-              {activeDay.precipProb}% rain chance · {activeDay.wateringLabel}
+              {activeDay.precipProb === null ? 'Precipitation probability unavailable' : `${Math.round(activeDay.precipProb)}% precipitation probability`} · {activeDay.wateringLabel}
             </span>
           </div>
         )}

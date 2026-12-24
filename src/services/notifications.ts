@@ -4,6 +4,7 @@ import type {
   AlertNotificationSettings,
   GeoLocation,
 } from '../types/weather';
+import { fetchPushConfiguration } from './pushConfiguration';
 import { urlBase64ToUint8Array } from '../utils/notifications';
 
 export type BrowserNotificationPermission = 'default' | 'granted' | 'denied' | 'unsupported';
@@ -157,6 +158,8 @@ export async function subscribeToWebPushServer(
   locations: GeoLocation[],
   settings: AlertNotificationSettings
 ): Promise<{ subscribed: boolean; reason?: string }> {
+  const pushEnabled = import.meta.env.VITE_ENABLE_WEB_PUSH === 'true';
+  if (!pushEnabled) return { subscribed: false, reason: 'Background push is not configured. Alerts can appear while SKYMODE is open.' };
   if (!isPushManagerSupported()) {
     return { subscribed: false, reason: 'PushManager not supported in this browser.' };
   }
@@ -167,14 +170,8 @@ export async function subscribeToWebPushServer(
   }
 
   try {
-    const keyRes = await fetch('/api/push/public-key');
-    if (!keyRes.ok) {
-      return { subscribed: false, reason: 'Push server endpoint unavailable.' };
-    }
-    const { publicKey } = (await keyRes.json()) as { publicKey?: string };
-    if (!publicKey) {
-      return { subscribed: false, reason: 'Missing VAPID public key.' };
-    }
+    const publicKey = await fetchPushConfiguration(pushEnabled);
+    if (!publicKey) return { subscribed: false, reason: 'Push server endpoint unavailable.' };
 
     let pushSub = await registration.pushManager.getSubscription();
     if (!pushSub) {
@@ -207,7 +204,8 @@ export async function subscribeToWebPushServer(
       subscriptionId?: string;
       subscriptionToken?: string;
     };
-    if (data.subscriptionId && data.subscriptionToken) {
+    if (!data.subscriptionId || !data.subscriptionToken) return { subscribed: false, reason: 'Push server did not establish a session.' };
+    {
       activeServerSession = {
         subscriptionId: data.subscriptionId,
         subscriptionToken: data.subscriptionToken,

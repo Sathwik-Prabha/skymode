@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AlertFeedStatus, GeoLocation, WeatherBundle } from '../types/weather';
+import type { AirQualityData, AlertFeedStatus, GeoLocation, WeatherBundle } from '../types/weather';
 import { fetchWeatherAndAqi, readCachedWeather } from '../services/openMeteo';
 import { fetchWeatherAlerts } from '../services/alerts';
 
@@ -15,7 +15,6 @@ export interface UseWeatherResult {
   loading: boolean;
   refreshing: boolean;
   error: string | null;
-  usingOfflineCache: boolean;
   refreshWeather: (forceRefresh?: boolean) => Promise<void>;
   refreshAlerts: (forceRefresh?: boolean) => Promise<void>;
 }
@@ -27,7 +26,6 @@ export function useWeather(location: GeoLocation): UseWeatherResult {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [usingOfflineCache, setUsingOfflineCache] = useState<boolean>(false);
 
   const fetchControllerRef = useRef<AbortController | null>(null);
   const alertsControllerRef = useRef<AbortController | null>(null);
@@ -75,14 +73,21 @@ export function useWeather(location: GeoLocation): UseWeatherResult {
       }
       setError(null);
 
+      let airQuality: AirQualityData | undefined;
+      let accepted = false;
       try {
         const result = await fetchWeatherAndAqi(loc, {
           forceRefresh,
           signal: controller.signal,
+          onAirQuality: data => {
+            airQuality = data;
+            if (!accepted || controller.signal.aborted) return;
+            setBundle(current => current?.location.id === loc.id ? { ...current, airQuality: data } : current);
+          },
         });
         if (!controller.signal.aborted) {
-          setBundle(result);
-          setUsingOfflineCache(Boolean(result.fromCache && typeof navigator !== 'undefined' && !navigator.onLine));
+          accepted = true;
+          setBundle(airQuality ? { ...result, airQuality } : result);
           setLoading(false);
           setRefreshing(false);
           void loadAlerts(loc, result, forceRefresh);
@@ -93,7 +98,6 @@ export function useWeather(location: GeoLocation): UseWeatherResult {
         const cached = readCachedWeather(loc);
         if (cached) {
           setBundle({ ...cached, fromCache: true });
-          setUsingOfflineCache(true);
           setError(null);
           setLoading(false);
           setRefreshing(false);
@@ -101,7 +105,6 @@ export function useWeather(location: GeoLocation): UseWeatherResult {
         }
         setBundle(null);
         setAlertStatus(null);
-        setUsingOfflineCache(false);
         setError(
           err instanceof Error
             ? err.message
@@ -165,7 +168,6 @@ export function useWeather(location: GeoLocation): UseWeatherResult {
     loading,
     refreshing,
     error,
-    usingOfflineCache,
     refreshWeather,
     refreshAlerts,
   };

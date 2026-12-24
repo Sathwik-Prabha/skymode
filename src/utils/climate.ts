@@ -112,7 +112,7 @@ export function computeClimateNormalsFromArchive(
 
   for (let i = 0; i < times.length; i++) {
     const tStr = times[i];
-    if (typeof tStr !== 'string' || tStr.length < 10) continue;
+    if (typeof tStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(tStr)) continue;
     const parts = tStr.split('-');
     const yearStr = parts[0];
     const m = Number(parts[1]);
@@ -159,7 +159,7 @@ export function computeClimateNormalsFromArchive(
   const baselinePeriod =
     sortedYears.length >= 2
       ? `${sortedYears[0]}–${sortedYears[sortedYears.length - 1]}`
-      : '1991–2020';
+      : sortedYears[0];
 
   return {
     baselinePeriod,

@@ -394,7 +394,7 @@ export function useAlertNotifications(
       } else {
         setDeliveryMode('service-worker');
         setStatusMessage(
-          `Service Worker notifications enabled for ${favoritesRef.current.length} saved ${favoritesRef.current.length === 1 ? 'city' : 'cities'} (live browser monitoring active).`
+          `In-session notifications enabled for ${favoritesRef.current.length} saved ${favoritesRef.current.length === 1 ? 'city' : 'cities'} while SKYMODE is open.`
         );
       }
 

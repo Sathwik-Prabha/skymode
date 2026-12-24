@@ -1,3 +1,4 @@
+import { formatPrecipAmount } from '../utils/climate';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   APIProvider,
@@ -49,7 +50,8 @@ function formatGridSpan(diameterKm: number, distanceUnit: DistanceUnit): string 
   return `${Math.round(diameterKm)} km grid`;
 }
 
-function formatPrecipRate(mmPerH: number, distanceUnit: DistanceUnit): string {
+function formatPrecipRate(mmPerH: number | null, distanceUnit: DistanceUnit): string {
+  if (mmPerH === null) return 'Unavailable';
   const safe = Math.max(0, mmPerH);
   if (distanceUnit === 'mi') {
     return `${(safe / 25.4).toFixed(2)} in/h`;
@@ -69,8 +71,8 @@ function renderRadarFieldToCanvas(
   targetCanvas: HTMLCanvasElement,
   offscreenCanvas: HTMLCanvasElement,
   cells: RadarCellSample[],
-  movementHeadingDeg: number,
-  meanWindSpeedKmh: number,
+  movementHeadingDeg: number | null,
+  meanWindSpeedKmh: number | null,
   subHourFrac: number,
   theme: ThemeMode
 ): void {
@@ -89,8 +91,9 @@ function renderRadarFieldToCanvas(
 
   // Subtle advection shift along wind drift vector during inter-hour playback
   // Zero at integer hours (subHourFrac === 0) so frames match exact Open-Meteo hourly grid points
-  const driftRad = (movementHeadingDeg * Math.PI) / 180;
-  const speedScale = Math.min(1, meanWindSpeedKmh / 45);
+  const hasWind = movementHeadingDeg !== null && meanWindSpeedKmh !== null;
+  const driftRad = hasWind ? (movementHeadingDeg * Math.PI) / 180 : 0;
+  const speedScale = hasWind ? Math.min(1, meanWindSpeedKmh / 45) : 0;
   const pulse = Math.sin(subHourFrac * Math.PI);
   const advectAmount = 0.04 * speedScale * pulse;
   const advU = Math.sin(driftRad) * advectAmount;
@@ -137,7 +140,7 @@ function renderRadarFieldToCanvas(
   ctx.setLineDash([]);
 
   // Directional drift chevrons when precipitation & wind are active
-  if (hasVisiblePrecip && meanWindSpeedKmh >= 4) {
+  if (hasVisiblePrecip && hasWind && meanWindSpeedKmh >= 4) {
     const arrowPositions = [
       [0.34, 0.34],
       [0.66, 0.34],
@@ -152,7 +155,7 @@ function renderRadarFieldToCanvas(
 
     for (const [ax, ay] of arrowPositions) {
       const sample = sampleBilinearField(cells, ax, ay);
-      if (sample.precipMm < 0.05 && sample.precipProb < 20) continue;
+      if (sample.precipMm === null || sample.precipProb === null || (sample.precipMm < 0.05 && sample.precipProb < 20)) continue;
 
       ctx.save();
       ctx.translate(ax * CANVAS_DISPLAY_SIZE, ay * CANVAS_DISPLAY_SIZE);
@@ -174,8 +177,8 @@ function renderRadarFieldToCanvas(
 interface RadarOverlayProps {
   bounds: RadarBounds;
   cells: RadarCellSample[];
-  movementHeadingDeg: number;
-  meanWindSpeedKmh: number;
+  movementHeadingDeg: number | null;
+  meanWindSpeedKmh: number | null;
   subHourFrac: number;
   theme: ThemeMode;
 }
@@ -343,8 +346,8 @@ const MapCameraSync: React.FC<MapCameraSyncProps> = ({ center, recenterNonce }) 
  */
 const StandaloneRadarCanvas: React.FC<{
   cells: RadarCellSample[];
-  movementHeadingDeg: number;
-  meanWindSpeedKmh: number;
+  movementHeadingDeg: number | null;
+  meanWindSpeedKmh: number | null;
   subHourFrac: number;
   theme: ThemeMode;
   cityName: string;
@@ -373,7 +376,7 @@ const StandaloneRadarCanvas: React.FC<{
       <canvas
         ref={canvasRef}
         className="w-[300px] h-[300px] sm:w-[360px] sm:h-[360px]"
-        aria-label={`Regional precipitation radar grid around ${cityName}`}
+        aria-label={`Regional precipitation forecast grid around ${cityName}`}
       />
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <div className="flex flex-col items-center">
@@ -523,7 +526,7 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
   return (
     <section
       ref={sectionRef}
-      aria-label="Precipitation radar forecast"
+      aria-label="Precipitation forecast map"
       className="rounded-3xl liquid-glass p-4 sm:p-6"
     >
       {/* Header row */}
@@ -532,7 +535,7 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
           <div className="flex items-center gap-2">
             <Radar className="w-4 h-4 text-[#0284C7] dark:text-[#38BDF8] shrink-0" aria-hidden="true" />
             <h2 className="font-display text-base sm:text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
-              Precipitation Radar
+              Precipitation Forecast
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
@@ -541,20 +544,24 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
                 <>
                   Next 6 hours over {location.name} ({formatGridSpan(timeline.gridSpec.radiusKm * 2, distanceUnit)}) ·{' '}
                   <span className="text-[#0284C7] dark:text-[#38BDF8] font-medium">
-                    Rain bands detected ({formatPrecipRate(timeline.peakPrecipMm, distanceUnit)} peak)
+                    Model precipitation signal ({formatPrecipRate(timeline.peakPrecipMm, distanceUnit)} peak)
                   </span>
                 </>
               ) : (
                 <>
                   Next 6 hours over {location.name} ({formatGridSpan(timeline.gridSpec.radiusKm * 2, distanceUnit)}) ·{' '}
                   <span className="text-slate-700 dark:text-slate-200 font-medium">
-                    Dry skies across region
+                    No precipitation signal in available model data
                   </span>
                 </>
               )
             ) : (
               `Loading 6-hour Open-Meteo regional precipitation grid for ${location.name}…`
             )}
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Open-Meteo model estimates · 3×3 sampled grid{timeline ? ` · ~${formatGridSpan(timeline.gridSpec.radiusKm, distanceUnit)} between samples` : ''}.
+            Shading interpolates between samples. Timing and amounts can vary locally. Transparent areas may have missing data.
           </p>
         </div>
 
@@ -564,7 +571,7 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
               type="button"
               onClick={() => setRecenterNonce((n) => n + 1)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.09] transition-colors"
-              aria-label="Recenter radar map"
+              aria-label="Recenter precipitation forecast map"
             >
               <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Recenter</span>
@@ -575,7 +582,7 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
             onClick={() => loadRadar(true)}
             disabled={loading}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.09] disabled:opacity-50 transition-colors"
-            aria-label="Refresh radar forecast"
+            aria-label="Refresh precipitation forecast"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span className="hidden sm:inline">Refresh</span>
@@ -590,7 +597,7 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
             <CloudRain className="w-8 h-8 text-slate-400" aria-hidden="true" />
             <div>
               <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                Could not load regional precipitation radar
+                Could not load regional precipitation forecast
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{error}</p>
             </div>
@@ -599,7 +606,7 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
               onClick={() => loadRadar(true)}
               className="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 transition-opacity"
             >
-              Retry radar
+              Retry precipitation forecast
             </button>
           </div>
         ) : canRenderGoogleMap ? (
@@ -638,7 +645,7 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
           </APIProvider>
           ) : (
             <div className="w-full h-full flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
-              Loading interactive radar map…
+              Loading interactive precipitation forecast map…
             </div>
           )
         ) : timeline && activeVisual ? (
@@ -668,7 +675,7 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
               </span>
               <span
                 className={
-                  activeVisual.frame.intensityLabel === 'Dry'
+                  activeVisual.frame.intensityLabel === 'Dry' || activeVisual.frame.intensityLabel === 'Unavailable'
                     ? 'font-medium text-slate-600 dark:text-slate-300'
                     : 'font-semibold text-[#0284C7] dark:text-[#38BDF8]'
                 }
@@ -677,9 +684,9 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
               </span>
             </div>
             <div className="mt-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              {activeVisual.frame.maxPrecipMm >= 0.05 || activeVisual.frame.maxPrecipProb >= 20
-                ? `Grid peak ${formatPrecipRate(activeVisual.frame.maxPrecipMm, distanceUnit)} · ${activeVisual.frame.maxPrecipProb}% max prob`
-                : `${formatPrecipRate(0, distanceUnit)} · ${activeVisual.frame.maxPrecipProb}% grid max`}
+              <p>Valid {activeVisual.frame.time.replace('T', ' ')} ({timeline?.timezone})</p>
+              <p>Grid peak hourly intensity: {formatPrecipRate(activeVisual.frame.maxPrecipMm, distanceUnit)}</p>
+              <p>Peak precipitation probability: {activeVisual.frame.maxPrecipProb === null ? 'Unavailable' : `${activeVisual.frame.maxPrecipProb}%`}</p>
             </div>
           </div>
         )}
@@ -692,7 +699,7 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
             <button
               type="button"
               onClick={() => setIsPlaying((p) => !p)}
-              aria-label={isPlaying ? 'Pause radar animation' : 'Play radar animation'}
+              aria-label={isPlaying ? 'Pause precipitation forecast animation' : 'Play precipitation forecast animation'}
               className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-slate-900 text-white dark:bg-[#B8A1FF] dark:text-[#0B0F1A] hover:opacity-90 transition-opacity shadow-sm"
             >
               {isPlaying ? (
@@ -719,7 +726,7 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
               <div className="grid grid-cols-7 gap-1 mt-1.5">
                 {timeline.frames.map((frame, idx) => {
                   const isActive = activeVisual.nearestIndex === idx;
-                  const isWet = frame.maxPrecipMm >= 0.05 || frame.maxPrecipProb >= 20;
+                  const isWet = (frame.maxPrecipMm !== null && frame.maxPrecipMm >= 0.05) || (frame.maxPrecipProb !== null && frame.maxPrecipProb >= 20);
                   return (
                     <button
                       key={frame.time}
@@ -744,7 +751,7 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
                             : 'text-slate-400 dark:text-slate-500'
                         }`}
                       >
-                        {frame.maxPrecipProb}%
+                        {frame.maxPrecipProb === null ? '—' : `${frame.maxPrecipProb}%`}
                       </span>
                     </button>
                   );
@@ -762,13 +769,14 @@ export const PrecipitationRadar: React.FC<PrecipitationRadarProps> = ({
                   aria-hidden="true"
                 />
                 <span>
-                  {activeVisual.frame.movementLabel} ·{' '}
+                  Model wind · {activeVisual.frame.movementLabel} ·{' '}
                   {formatWind(activeVisual.frame.meanWindSpeedKmh, windUnit)}
                 </span>
               </span>
               <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                City center: {formatPrecipRate(activeVisual.frame.centerPrecipMm, distanceUnit)} (
-                {activeVisual.frame.centerPrecipProb}%)
+                City center · preceding 1-hour accumulation:{' '}
+                {activeVisual.frame.centerPrecipMm === null ? 'Unavailable' : formatPrecipAmount(activeVisual.frame.centerPrecipMm, distanceUnit)}.
+                {' '}Precipitation probability: {activeVisual.frame.centerPrecipProb === null ? 'Unavailable' : `${activeVisual.frame.centerPrecipProb}%`}.
               </span>
             </div>
 

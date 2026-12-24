@@ -161,3 +161,26 @@ test('sampleBilinearField and interpolateRadarFrameCells preserve center peaks a
   assert.equal(formatRadarHourLabel('2026-06-14T15:00', 0), 'Now');
   assert.equal(formatRadarHourLabel('2026-06-14T15:00', 2), '3 PM');
 });
+
+test('missing precipitation grid cells and off-hour values stay unknown', () => {
+  const time = '2026-12-24T23:00';
+  const grid = buildRadarGridSpec(40, -74);
+  const points = Array.from({ length: 9 }, (_, i) => ({
+    timezone: 'America/New_York',
+    hourly: {
+      time: [i === 0 ? '2026-12-25T00:00' : time],
+      precipitation: [i === 4 ? null : 0],
+      precipitation_probability: [i === 4 ? null : 0],
+      wind_speed_10m: [null],
+      wind_direction_10m: [null],
+    },
+  }));
+  const { frames: [frame] } = normalizeOpenMeteoRadarGrid(points, grid);
+  assert.equal(frame.cells[0].precipMm, null);
+  assert.equal(frame.cells[1].precipMm, 0);
+  assert.equal(frame.centerPrecipMm, null);
+  assert.equal(frame.centerPrecipProb, null);
+  assert.equal(frame.meanWindSpeedKmh, null);
+  assert.equal(frame.intensityLabel, 'Unavailable');
+  assert.equal(sampleBilinearField(frame.cells, 0.5, 0.5).precipMm, null);
+});
