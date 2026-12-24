@@ -22,6 +22,7 @@ const GEOCODE_CORS = {
 };
 const GEOCODE_USER_AGENT = 'SKYMODE/2.1 (+https://sathwik-prabha.github.io/skymode/)';
 const GEO_TTL_MS = 5 * 60 * 1000;
+const PARTIAL_GEO_TTL_MS = 10 * 1000;
 const WX_TTL_MS = 5 * 60 * 1000;
 
 // Free-tier best effort only: buckets are isolate-local and reset on eviction.
@@ -177,15 +178,33 @@ async function rankedGeocoding(query, deadline) {
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
 
+  let partial = false;
+  const fetchOptions = { headers: { 'User-Agent': GEOCODE_USER_AGENT, Accept: 'application/json' } };
+  const lookupDeadline = Math.min(deadline, Date.now() + 4500);
   const ranked = await searchPlaceProviders(query, async url => {
-    const { ok, data } = await fetchJsonWithBudget(url, {
-      headers: { 'User-Agent': GEOCODE_USER_AGENT, Accept: 'application/json' },
-    }, 4500, deadline);
-    if (!ok) throw new Error('Geocoding upstream failed');
-    return data;
+    const photon = new URL(url).hostname === 'photon.komoot.io';
+    try {
+      let response = await fetchJsonWithBudget(url, fetchOptions, 4500, lookupDeadline);
+      if (photon && [502, 503, 504].includes(response.status) && lookupDeadline - Date.now() >= 1000) {
+        // Retry the same search once for a transient server error. Honor rate limits.
+        await new Promise(resolve => setTimeout(resolve, 250));
+        response = await fetchJsonWithBudget(url, fetchOptions, 4500, lookupDeadline);
+      }
+      if (!response.ok || (photon && !Array.isArray(response.data?.features)) ||
+          (!photon && (!response.data || typeof response.data !== 'object' ||
+            Array.isArray(response.data) || response.data.error ||
+            (response.data.results !== undefined && !Array.isArray(response.data.results))))) {
+        throw new Error('Geocoding upstream failed');
+      }
+      return response.data;
+    } catch (error) {
+      partial = true;
+      throw error;
+    }
   });
-  cacheSet(cacheKey, ranked, GEO_TTL_MS);
-  return ranked;
+  const result = { ranked, partial };
+  cacheSet(cacheKey, result, partial ? PARTIAL_GEO_TTL_MS : GEO_TTL_MS);
+  return result;
 }
 
 async function handleGeocode(req, params) {
@@ -208,8 +227,8 @@ async function handleGeocode(req, params) {
   const point = parseCoordinates(rawQuery);
   if (point) return reply({ results: [point] }, 200);
   try {
-    const ranked = await rankedGeocoding(query, Date.now() + 5000);
-    return reply({ results: ranked.slice(0, count) }, 200);
+    const { ranked, partial } = await rankedGeocoding(query, Date.now() + 5000);
+    return reply({ results: ranked.slice(0, count), partial }, 200);
   } catch {
     return reply({ error: 'The location lookup service is temporarily unavailable.' }, 502);
   }
@@ -222,7 +241,7 @@ async function geocodeCandidates(rawQuery, deadline) {
   if (!q) return { places: [], upstreamError: false };
 
   try {
-    const ranked = await rankedGeocoding(q, deadline);
+    const { ranked } = await rankedGeocoding(q, deadline);
     const qualified = ranked.filter(place => matchesQualifier(place, q));
     const best = qualified.length ? qualified.filter(place => matchTier(place, q) === matchTier(qualified[0], q)) : [];
     const places = best.slice(0, 5).map(place => ({

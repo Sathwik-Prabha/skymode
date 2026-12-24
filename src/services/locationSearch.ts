@@ -65,7 +65,8 @@ export async function searchLocations(raw: string, signal?: AbortSignal): Promis
     }
     signal?.throwIfAborted();
     const results = data.results.slice(0, 12);
-    remember(query, results);
+    const partial = 'partial' in data && data.partial === true;
+    remember(query, results, partial ? fallbackTtl : ttl);
     return results;
   } catch {
     signal?.throwIfAborted();

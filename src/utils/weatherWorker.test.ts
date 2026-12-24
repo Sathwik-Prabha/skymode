@@ -242,10 +242,36 @@ test('the geocode route gives preflights and errors CORS while leaving the chat 
     assert.equal(result.status, status);
     assert.equal(result.headers.get('Access-Control-Allow-Origin'), '*');
   }
-  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(fetch.mock.callCount(), 3);
   const chat = await worker.fetch(new Request(origin + '/api/weather-chat', {
     method: 'OPTIONS', headers: { Origin: 'https://example.org' },
   }), {});
   assert.equal(chat.status, 403);
   assert.equal(chat.headers.get('Access-Control-Allow-Origin'), null);
+});
+
+test('public geocoding retries transient Photon failures and honors rate limits', async t => {
+  let attempts = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    const u = new URL(url);
+    if (u.hostname.startsWith('geocoding-api')) {
+      return Response.json({ results: [{ name: 'Example', feature_code: 'PPL', latitude: 1, longitude: 2 }] });
+    }
+    if (u.searchParams.get('q') === 'Throttled village') {
+      attempts++;
+      return new Response('', { status: 429 });
+    }
+    attempts++;
+    return attempts === 1 ? new Response('', { status: 503 }) : Response.json({ features: [] });
+  });
+  const recover = await worker.fetch(new Request(origin + '/geocode?q=Transient%20village'), {});
+  assert.equal(recover.status, 200);
+  assert.equal((await recover.json()).partial, false);
+  assert.equal(attempts, 2);
+  const limited = await worker.fetch(new Request(origin + '/geocode?q=Throttled%20village'), {});
+  const data = await limited.json();
+  assert.equal(limited.status, 200);
+  assert.equal(data.partial, true);
+  assert.equal(data.results[0].name, 'Example');
+  assert.equal(attempts, 3);
 });
