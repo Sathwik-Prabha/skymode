@@ -25,6 +25,7 @@ jobs:
       - run: npm install --ignore-scripts --legacy-peer-deps --no-audit --no-fund
       - run: npx vite build --base=/skymode/
         env:
+          VITE_GEOCODE_API_URL: ${{ vars.VITE_GEOCODE_API_URL }}
           VITE_WEATHER_API_URL: ${{ vars.VITE_WEATHER_API_URL || secrets.VITE_WEATHER_API_URL }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4

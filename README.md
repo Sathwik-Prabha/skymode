@@ -11,7 +11,7 @@ Live weather with a sky that follows each city's local sunlight, clouds, and pre
 - **Solar-aware skies.** Morning, afternoon, evening, and night scenes follow the selected city's local time, sunrise, sunset, and weather.
 - **3D Sky Observatory.** A Three.js scene shows live conditions and lets you scrub through the next 24 hours. It handles polar day and night and limits celestial visibility in fog.
 - **Ask AI.** The global Weather Assistant uses Gemini function calling to look up live conditions, seven-day forecasts, and US AQI for cities worldwide.
-- **Instant city search.** Popular Cities appear on focus. Open-Meteo and Photon search in parallel. You can also type latitude and longitude to select a point directly.
+- **Instant city search.** Popular Cities appear on focus. A public Cloudflare Worker queries Open-Meteo and Photon in parallel. The browser falls back to Open-Meteo if the Worker is unavailable. You can also type latitude and longitude to select a point directly.
 - **Trace-drizzle reconciliation.** Current and hourly conditions use cloud cover when drizzle has both a low probability and a trace accumulation. Real rain and storms retain their reported conditions.
 - **Forecast tools.** Compare and save cities, view precipitation radar and air quality, and check local weather alerts and climate insights.
 
@@ -64,7 +64,7 @@ Stop the development server before using port 3000 for preview. The production b
 
 1. Bundle and deploy the Worker with Wrangler using the [deployment instructions](worker/README.md).
 2. Add `GEMINI_API_KEY` under **Settings → Variables and Secrets** as a Worker secret. Keep the key in Cloudflare.
-3. Set `VITE_WEATHER_API_URL` in your local `.env.local` to the Worker's public base URL. Vite embeds this URL in the client and the app adds `/api/weather-chat`.
+3. Set `VITE_WEATHER_API_URL` in your local `.env.local` to the Worker's public base URL. Vite embeds this URL in the client. The app uses `/api/weather-chat` for Ask AI. Set `VITE_GEOCODE_API_URL` only if you want public place search to use a different Worker than the default SKYMODE endpoint.
 4. For GitHub Pages, set the same public URL as a repository **Actions variable** and rebuild. If you use a different site origin, add it to the Worker allowlist.
 
 The Weather Assistant sends your prompt and selected weather context to the Worker. Saved cities and preferences stay in browser storage.

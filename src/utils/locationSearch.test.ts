@@ -49,26 +49,20 @@ test('empty dashboard focus shows six popular cities before distinct recents', (
 });
 
 
-test('normalized two-character queries start both engines before either settles', async t => {
-  let release!: (r: Response) => void;
-  const openMeteo = new Promise<Response>(resolve => { release = resolve; });
+test('normalized two-character queries use the Worker first', async t => {
   const requests: URL[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string) => {
-    const u = new URL(url);
-    requests.push(u);
-    return u.hostname.startsWith('photon') ? Response.json({ features: [] }) : openMeteo;
+    requests.push(new URL(url));
+    return Response.json({ results: [paris] });
   });
   for (const raw of ['', ' ', 'Å', 'a.', '😄!?']) assert.deepEqual(await searchLocations(raw), []);
   assert.equal(requests.length, 0);
   assert.equal(normalizeQuery(' , São\u200b  Paulo , , ,  Brasil, '), 'São Paulo, Brasil');
-  const result = searchLocations('  東\u0000京  ');
-  assert.equal(requests.length, 2);
-  assert.equal(requests[0].searchParams.get('name'), '東京');
-  assert.equal(requests[1].searchParams.get('q'), '東京');
-  assert.equal(requests[1].searchParams.get('limit'), '12');
-  assert.deepEqual(requests[1].searchParams.getAll('layer'), ['locality','district','city','county','state','country','other']);
-  release(Response.json({ results: [paris] }));
-  assert.equal((await result)[0].name, 'Paris');
+  assert.equal((await searchLocations('  東\u0000京  '))[0].name, 'Paris');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].pathname, '/geocode');
+  assert.equal(requests[0].searchParams.get('q'), '東京');
+  assert.equal(requests[0].searchParams.get('limit'), '12');
 });
 
 test('direct coordinates render immediately without network requests', async t => {
@@ -84,24 +78,22 @@ test('direct coordinates render immediately without network requests', async t =
 test('query cache serves case-insensitive hits and expires after five minutes', async t => {
   let clock = Date.now();
   t.mock.method(Date, 'now', () => clock);
-  const requests = t.mock.method(globalThis, 'fetch', async (url: string) => Response.json(
-    url.includes('photon') ? { features: [] } : { results: [paris] }
-  ));
+  const requests = t.mock.method(globalThis, 'fetch', async () => Response.json({ results: [paris] }));
   await searchLocations('Cache village');
   await searchLocations(' cache  village ');
-  assert.equal(requests.mock.callCount(), 2);
+  assert.equal(requests.mock.callCount(), 1);
   clock += 300001;
   await searchLocations('Cache village');
-  assert.equal(requests.mock.callCount(), 4);
+  assert.equal(requests.mock.callCount(), 2);
 });
 
-test('five-second Photon timeout aborts a stalled response body and keeps Open-Meteo hits', async t => {
+test('five-second Worker timeout aborts a stalled response body and keeps Open-Meteo hits', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let signal: AbortSignal | null | undefined;
   let started!: () => void;
   const reading = new Promise<void>(resolve => { started = resolve; });
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    if (!url.includes('photon')) return { ok: true, json: async () => ({ results: [paris] }) };
+    if (new URL(url).pathname !== '/geocode') return { ok: true, json: async () => ({ results: [paris] }) };
     signal = init.signal;
     return { ok: true, json: () => { started(); return new Promise(() => {}); } };
   });
@@ -112,24 +104,39 @@ test('five-second Photon timeout aborts a stalled response body and keeps Open-M
   assert.ok(signal?.aborted);
 });
 
-test('Photon results survive an Open-Meteo outage', async t => {
-  t.mock.method(globalThis, 'fetch', async (url: string) => url.includes('photon')
-    ? Response.json({ features: [{
-        properties: { name: 'Example Village', osm_key: 'place', osm_value: 'village' },
-        geometry: { type: 'Point', coordinates: [5, 6] },
-      }] })
-    : new Response('', { status: 503 }));
-  assert.equal((await searchLocations('Example Village'))[0].name, 'Example Village');
+test('Worker failure falls back to direct Open-Meteo only', async t => {
+  const requests: URL[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    const request = new URL(url);
+    requests.push(request);
+    return request.pathname === '/geocode'
+      ? new Response('', { status: 503 })
+      : Response.json({ results: [paris] });
+  });
+  assert.equal((await searchLocations('Fallback village'))[0].name, 'Paris');
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].hostname, 'geocoding-api.open-meteo.com');
+  assert.equal(requests[1].searchParams.get('name'), 'Fallback village');
+});
+
+test('abort stops the Worker request without calling fallback', async t => {
+  const controller = new AbortController();
+  const requests = t.mock.method(globalThis, 'fetch', (_url: string, { signal }: RequestInit) =>
+    new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason))));
+  const result = searchLocations('Canceled village', controller.signal);
+  controller.abort();
+  await assert.rejects(result, { name: 'AbortError' });
+  assert.equal(requests.mock.callCount(), 1);
 });
 
 test('provider outages are distinct from empty results and retrying can recover', async t => {
   let outage = true;
   const fetch = t.mock.method(globalThis, 'fetch', async (url: string) => {
     if (outage) return new Response('', { status: 503 });
-    return Response.json(url.includes('photon') ? { features: [] } : {});
+    return Response.json({ results: [] });
   });
   await assert.rejects(searchLocations('Retry a missing village'));
   outage = false;
   assert.deepEqual(await searchLocations('Retry a missing village'), []);
-  assert.equal(fetch.mock.callCount(), 4);
+  assert.equal(fetch.mock.callCount(), 3);
 });

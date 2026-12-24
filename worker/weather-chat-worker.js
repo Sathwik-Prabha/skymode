@@ -1,7 +1,7 @@
 // SKYMODE Weather AI backend - Cloudflare Worker (free tier)
-// Secret required: GEMINI_API_KEY (set in Cloudflare dashboard, never in code)
+// GEMINI_API_KEY is required for chat only.
 import {
-  locationSubtitle, matchesQualifier, matchTier, normalizeQuery, parseCoordinates, searchPlaceProviders,
+  locationSubtitle, matchesQualifier, matchTier, normalizeQuery, parseCoordinates, searchable, searchPlaceProviders,
 } from '../src/utils/geocoding.ts';
 
 const ALLOWED_ORIGINS = [
@@ -14,6 +14,13 @@ const MODELS = { fast: 'gemini-3.5-flash-lite', balanced: 'gemini-3.5-flash-lite
 const MAX_BODY_BYTES = 24000;
 const TOTAL_BUDGET_MS = 20000;
 const RATE_LIMIT = { max: 12, windowMs: 60000 };
+const GEOCODE_RATE_LIMIT = { max: 60, windowMs: 60000 };
+const GEOCODE_CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+const GEOCODE_USER_AGENT = 'SKYMODE/2.1 (+https://sathwik-prabha.github.io/skymode/)';
 const GEO_TTL_MS = 5 * 60 * 1000;
 const WX_TTL_MS = 5 * 60 * 1000;
 
@@ -75,7 +82,7 @@ function jsonResponse(payload, status, origin, extraHeaders = {}) {
   });
 }
 
-function checkRateLimit(ip) {
+function checkRateLimit(ip, rate = RATE_LIMIT) {
   const now = Date.now();
   if (ipBuckets.size > 500) {
     for (const [k, v] of ipBuckets) {
@@ -84,10 +91,10 @@ function checkRateLimit(ip) {
   }
   const entry = ipBuckets.get(ip);
   if (!entry || now > entry.resetAt) {
-    ipBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT.windowMs });
+    ipBuckets.set(ip, { count: 1, resetAt: now + rate.windowMs });
     return { ok: true, retryAfter: 0 };
   }
-  if (entry.count >= RATE_LIMIT.max) {
+  if (entry.count >= rate.max) {
     return { ok: false, retryAfter: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
   }
   entry.count += 1;
@@ -165,29 +172,63 @@ async function fetchJsonWithBudget(url, options, maxMs, deadline) {
   }
 }
 
+async function rankedGeocoding(query, deadline) {
+  const cacheKey = 'geo:' + query.toLowerCase();
+  const cached = cacheGet(cacheKey);
+  if (cached) return cached;
+
+  const ranked = await searchPlaceProviders(query, async url => {
+    const { ok, data } = await fetchJsonWithBudget(url, {
+      headers: { 'User-Agent': GEOCODE_USER_AGENT, Accept: 'application/json' },
+    }, 4500, deadline);
+    if (!ok) throw new Error('Geocoding upstream failed');
+    return data;
+  });
+  cacheSet(cacheKey, ranked, GEO_TTL_MS);
+  return ranked;
+}
+
+async function handleGeocode(req, params) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: GEOCODE_CORS });
+  const reply = (data, status, headers = {}) => jsonResponse(data, status, '', { ...GEOCODE_CORS, ...headers });
+  if (req.method !== 'GET') return reply({ error: 'GET only' }, 405, { Allow: 'GET, OPTIONS' });
+
+  const rawQuery = params.get('q') ?? '';
+  const query = normalizeQuery(rawQuery);
+  const count = Number(params.get('limit') ?? '12');
+  if (!searchable(query) || Array.from(rawQuery).length > 100 || !Number.isInteger(count) || count < 1 || count > 12) {
+    return reply({ error: 'Provide a query of 2–100 characters and a limit of 1–12.' }, 400);
+  }
+
+  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+  const rate = checkRateLimit('geocode:' + ip, GEOCODE_RATE_LIMIT);
+  if (!rate.ok) return reply({ error: 'Too many searches. Please try again shortly.' }, 429, {
+    'Retry-After': String(rate.retryAfter),
+  });
+  const point = parseCoordinates(rawQuery);
+  if (point) return reply({ results: [point] }, 200);
+  try {
+    const ranked = await rankedGeocoding(query, Date.now() + 5000);
+    return reply({ results: ranked.slice(0, count) }, 200);
+  } catch {
+    return reply({ error: 'The location lookup service is temporarily unavailable.' }, 502);
+  }
+}
+
 async function geocodeCandidates(rawQuery, deadline) {
   const q = normalizeQuery(String(rawQuery || ''));
   const direct = parseCoordinates(String(rawQuery || ''));
   if (direct) return { places: [{ ...direct, label: direct.name }], upstreamError: false };
   if (!q) return { places: [], upstreamError: false };
 
-  const cacheKey = 'geo:' + q.toLowerCase();
-  const cached = cacheGet(cacheKey);
-  if (cached) return cached;
   try {
-    const ranked = await searchPlaceProviders(q, async url => {
-      const { ok, data } = await fetchJsonWithBudget(url, {}, 4500, deadline);
-      if (!ok) throw new Error('Geocoding upstream failed');
-      return data;
-    });
+    const ranked = await rankedGeocoding(q, deadline);
     const qualified = ranked.filter(place => matchesQualifier(place, q));
     const best = qualified.length ? qualified.filter(place => matchTier(place, q) === matchTier(qualified[0], q)) : [];
     const places = best.slice(0, 5).map(place => ({
       ...place, label: [place.name, locationSubtitle(place)].filter(Boolean).join(', '),
     }));
-    const result = { places, upstreamError: false };
-    cacheSet(cacheKey, result, GEO_TTL_MS);
-    return result;
+    return { places, upstreamError: false };
   } catch {
     return { places: [], upstreamError: true };
   }
@@ -322,6 +363,8 @@ async function callGemini(model, apiKey, contents, allowTools, deadline, weather
 
 export default {
   async fetch(req, env) {
+    const { pathname, searchParams } = new URL(req.url);
+    if (pathname === '/geocode') return handleGeocode(req, searchParams);
     const origin = req.headers.get('Origin') || '';
     try {
       if (!ALLOWED_ORIGINS.includes(origin)) {

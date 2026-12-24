@@ -1,8 +1,12 @@
 import type { GeoLocation } from '../types/weather';
 import { popularCities } from '../utils/cities';
-import { distinct, normalizeQuery, parseCoordinates, searchable, searchPlaceProviders } from '../utils/geocoding';
+import { distinct, geocodingUrls, normalizeQuery, openMeteoLocations, parseCoordinates, rankAndDedupeLocations, searchable } from '../utils/geocoding';
+import { isLocationList } from '../utils/storage';
 
 const ttl = 5 * 60 * 1000;
+const fallbackTtl = 30 * 1000;
+const workerBase = import.meta.env?.VITE_GEOCODE_API_URL?.trim().replace(/\/+$/, '') ||
+  'https://skymode-weather-ai.sathwik-prabha-tech.workers.dev';
 export const searchError = 'Search is temporarily unavailable — please try again';
 
 type Entry = { results: GeoLocation[]; expires: number };
@@ -15,11 +19,11 @@ function cached(query: string): Entry | undefined {
   cache.delete(key);
 }
 
-function remember(query: string, results: GeoLocation[]) {
+function remember(query: string, results: GeoLocation[], duration = ttl) {
   const key = query.toLowerCase();
   cache.delete(key);
   if (cache.size >= 50) cache.delete(cache.keys().next().value!);
-  cache.set(key, { results, expires: Date.now() + ttl });
+  cache.set(key, { results, expires: Date.now() + duration });
 }
 
 async function request(url: string, signal?: AbortSignal): Promise<unknown> {
@@ -53,10 +57,29 @@ export async function searchLocations(raw: string, signal?: AbortSignal): Promis
   signal?.throwIfAborted();
   const hit = cached(query);
   if (hit) return hit.results;
-  const results = await searchPlaceProviders(query, url => request(url, signal));
-  signal?.throwIfAborted();
-  remember(query, results);
-  return results;
+  const params = new URLSearchParams({ q: query, limit: '12' });
+  try {
+    const data = await request(workerBase + '/geocode?' + params, signal);
+    if (!data || typeof data !== 'object' || !('results' in data) || !isLocationList(data.results)) {
+      throw new Error(searchError);
+    }
+    signal?.throwIfAborted();
+    const results = data.results.slice(0, 12);
+    remember(query, results);
+    return results;
+  } catch {
+    signal?.throwIfAborted();
+    try {
+      const response = await request(geocodingUrls(query).openMeteo, signal);
+      const results = rankAndDedupeLocations(openMeteoLocations(response), query);
+      signal?.throwIfAborted();
+      remember(query, results, fallbackTtl);
+      return results;
+    } catch {
+      signal?.throwIfAborted();
+      throw new Error(searchError);
+    }
+  }
 }
 
 export function idleSuggestions(query: string, recent: GeoLocation[], dashboard: boolean) {

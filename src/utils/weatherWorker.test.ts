@@ -189,3 +189,63 @@ test('Worker looks up the exact town when a nearby alias has a larger population
   assert.deepEqual(lookups.map(place => place.location), ['Tirumala', 'Araku Valley', '13.6833, 79.3472']);
   assert.deepEqual(forecasts.map(url => url.searchParams.get('latitude')).sort(), ['13.6833', '13.68333', '18.323442']);
 });
+
+test('public GET geocoding merges both providers, limits results, and works without a Gemini key', async t => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const u = new URL(url);
+    calls.push(u.hostname);
+    assert.ok(new Headers(init.headers).get('User-Agent')?.startsWith('SKYMODE/'));
+    if (u.hostname === 'geocoding-api.open-meteo.com') {
+      assert.equal(u.searchParams.get('name'), 'Tirumala, Andhra Pradesh');
+      return Response.json({ results: [
+        { name: 'Tirupati', feature_code: 'PPL', latitude: 13.63, longitude: 79.42, population: 295000 },
+        { name: 'Tirumala', feature_code: 'PPL', latitude: 13.68333, longitude: 79.35, population: 18000, timezone: 'Asia/Kolkata' },
+      ] });
+    }
+    assert.equal(u.hostname, 'photon.komoot.io');
+    assert.equal(u.searchParams.get('q'), 'Tirumala, Andhra Pradesh');
+    return Response.json({ features: [{
+      properties: { name: 'Tirumala', state: 'Andhra Pradesh', country: 'India', osm_key: 'place', osm_value: 'town' },
+      geometry: { type: 'Point', coordinates: [79.3524, 13.6868] },
+    }] });
+  });
+  const url = origin + '/geocode?q=Tirumala%2C%20Andhra%20Pradesh';
+  const result = await worker.fetch(new Request(url + '&limit=1', { headers: { Origin: 'https://sathwik-prabha.github.io' } }), {});
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get('Access-Control-Allow-Origin'), '*');
+  const { results } = await result.json();
+  assert.equal(results.length, 1);
+  assert.equal(results[0].name, 'Tirumala');
+  assert.equal(results[0].admin1, 'Andhra Pradesh');
+  assert.equal(results[0].timezone, 'Asia/Kolkata');
+  assert.equal(results[0].osmAttribution, true);
+  assert.deepEqual(calls.sort(), ['geocoding-api.open-meteo.com', 'photon.komoot.io']);
+
+  const cached = await worker.fetch(new Request(url), {});
+  assert.deepEqual((await cached.json()).results.map((row: { name: string }) => row.name), ['Tirumala', 'Tirupati']);
+  assert.equal(calls.length, 2);
+});
+
+test('the geocode route gives preflights and errors CORS while leaving the chat policy intact', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 503 }));
+  const url = origin + '/geocode';
+  const preflight = await worker.fetch(new Request(url, { method: 'OPTIONS' }), {});
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get('Access-Control-Allow-Methods') ?? '', /GET/);
+
+  for (const [suffix, method, status] of [
+    ['', 'GET', 400], ['?q=Paris&limit=13', 'GET', 400], ['?q=Paris', 'POST', 405],
+    ['?q=unavailable-geocode', 'GET', 502],
+  ] as const) {
+    const result = await worker.fetch(new Request(url + suffix, { method }), {});
+    assert.equal(result.status, status);
+    assert.equal(result.headers.get('Access-Control-Allow-Origin'), '*');
+  }
+  assert.equal(fetch.mock.callCount(), 2);
+  const chat = await worker.fetch(new Request(origin + '/api/weather-chat', {
+    method: 'OPTIONS', headers: { Origin: 'https://example.org' },
+  }), {});
+  assert.equal(chat.status, 403);
+  assert.equal(chat.headers.get('Access-Control-Allow-Origin'), null);
+});
