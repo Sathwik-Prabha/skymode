@@ -628,6 +628,16 @@ function asFiniteNumber(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
+// Keep the reported code unless all three observations support a dry scene.
+function reconcileWeatherCode(point: CurrentWeatherData | HourlyPoint): number {
+  const { weatherCode, precipitationProbability, precipitationMm, cloudCoverPct } = point;
+  if (weatherCode !== 51 && weatherCode !== 53 && weatherCode !== 55) return weatherCode;
+  if (precipitationProbability == null || precipitationProbability < 0 || precipitationProbability >= 15 ||
+      precipitationMm == null || precipitationMm < 0 || precipitationMm >= 0.2 ||
+      cloudCoverPct == null || cloudCoverPct < 0 || cloudCoverPct > 100) return weatherCode;
+  return cloudCoverPct < 25 ? 1 : cloudCoverPct < 65 ? 2 : 3;
+}
+
 export function normalizeOpenMeteoWeather(
   rawForecast: Record<string, unknown>,
   rawAqi: Record<string, unknown> | null,
@@ -672,7 +682,7 @@ export function normalizeOpenMeteoWeather(
     const t = hourlyTimes[i];
     const temp = asFiniteNumber(hTemp[i]);
     if (typeof t !== 'string' || temp === null) continue;
-    allHourly.push({
+    const point: HourlyPoint = {
       time: t,
       temperatureC: temp,
       apparentTemperatureC: asFiniteNumber(hApp[i]),
@@ -687,7 +697,9 @@ export function normalizeOpenMeteoWeather(
       pressureMslHpa: asFiniteNumber(hPress[i]),
       cloudCoverPct: asFiniteNumber(hCloud[i]),
       isDay: hDay[i] === 1 || hDay[i] === true,
-    });
+    };
+    point.weatherCode = reconcileWeatherCode(point);
+    allHourly.push(point);
   }
 
   // Match the current local hour slot in the hourly series (same location timezone ISO strings).
@@ -726,8 +738,10 @@ export function normalizeOpenMeteoWeather(
     cloudCoverPct: asFiniteNumber(currentRaw.cloud_cover),
     visibilityMeters: matchedHour?.visibilityMeters ?? null,
     uvIndex: matchedHour?.uvIndex ?? null,
-    precipitationProbability: matchedHour?.precipitationProbability ?? null,
+    precipitationProbability: asFiniteNumber(currentRaw.precipitation_probability) ??
+      (matchedCurrentHourExactly ? matchedHour?.precipitationProbability ?? null : null),
   };
+  current.weatherCode = reconcileWeatherCode(current);
 
   // Anchor the "Now" (index 0) slot to Open-Meteo's live 15-minute `current` reading while preserving
   // hourly-only metrics (precip probability, UV, visibility) and keeping future hourly forecast points untouched.
@@ -741,6 +755,7 @@ export function normalizeOpenMeteoWeather(
             apparentTemperatureC: current.apparentTemperatureC,
             relativeHumidity: current.relativeHumidity ?? rawNext24Hourly[0].relativeHumidity,
             precipitationMm: current.precipitationMm ?? rawNext24Hourly[0].precipitationMm,
+            precipitationProbability: current.precipitationProbability,
             weatherCode: current.weatherCode,
             windSpeedKmh: current.windSpeedKmh ?? rawNext24Hourly[0].windSpeedKmh,
             windDirectionDeg: current.windDirectionDeg ?? rawNext24Hourly[0].windDirectionDeg,

@@ -70,7 +70,7 @@ function makeSampleForecast() {
       temperature_2m: hourlyTimes.map((_, i) => 17 + (i % 6)),
       apparent_temperature: hourlyTimes.map((_, i) => 16.5 + (i % 6)),
       relative_humidity_2m: hourlyTimes.map(() => 55),
-      precipitation_probability: hourlyTimes.map((_, i) => (i === 5 ? 60 : 10)),
+      precipitation_probability: hourlyTimes.map<number>((_, i) => (i === 5 ? 60 : 10)),
       precipitation: hourlyTimes.map(() => 0),
       weather_code: hourlyTimes.map(() => 0),
       pressure_msl: hourlyTimes.map((_, i) => 1016 + i * 0.6),
@@ -190,6 +190,59 @@ test('normalizeOpenMeteoWeather parses valid payloads and matches current hour m
   assert.equal(bundle.airQuality.available, true);
   assert.equal(bundle.airQuality.usAqi, 42);
   assert.equal(bundle.airQuality.europeanAqi, 24);
+});
+
+test('trace drizzle uses cloud cover for the hero, Now and future hours without changing measurements', () => {
+  const payload = makeSampleForecast();
+  payload.current.weather_code = 51;
+  payload.current.precipitation = 0.1;
+  payload.hourly.precipitation_probability.fill(1);
+  payload.hourly.precipitation.fill(0.1);
+  payload.hourly.weather_code.splice(3, 4, 53, 55, 51, 53);
+  const clouds = payload.hourly.time.map(() => 0);
+  clouds.splice(3, 4, 24, 25, 64, 65);
+  const bundle = normalizeOpenMeteoWeather({
+    ...payload, hourly: { ...payload.hourly, cloud_cover: clouds },
+  }, null, SAMPLE_LOC);
+  assert.equal(getWeatherCondition(bundle.current.weatherCode, true).label, 'Mainly clear');
+  assert.deepEqual(bundle.hourly.slice(0, 5).map(h => h.weatherCode), [1, 1, 2, 2, 3]);
+  assert.equal(bundle.current.precipitationMm, 0.1);
+  assert.equal(bundle.hourly[1].precipitationProbability, 1);
+  assert.equal(payload.current.weather_code, 51);
+});
+
+test('drizzle at either threshold and other wet weather codes stay intact', () => {
+  for (const [code, probability, mm] of [
+    [51, 15, 0.1], [53, 1, 0.2], [55, 90, 1], [56, 1, 0], [61, 0, 0], [80, 1, 0.1], [95, 0, 0],
+  ]) {
+    const payload = makeSampleForecast();
+    payload.current.weather_code = code;
+    payload.current.precipitation = mm;
+    payload.hourly.precipitation_probability.fill(probability);
+    payload.hourly.precipitation.fill(mm);
+    payload.hourly.weather_code.fill(code);
+    const bundle = normalizeOpenMeteoWeather({
+      ...payload, hourly: { ...payload.hourly, cloud_cover: payload.hourly.time.map(() => 10) },
+    }, null, SAMPLE_LOC);
+    assert.equal(bundle.current.weatherCode, code);
+    assert.equal(bundle.hourly[1].weatherCode, code);
+  }
+});
+
+test('missing evidence or a probability from another hour cannot suppress drizzle', () => {
+  const payload = makeSampleForecast();
+  payload.current.weather_code = 51;
+  payload.hourly.weather_code.fill(51);
+  for (const overrides of [{ precipitation: null }, { cloud_cover: null }, { time: '2026-11-21T23:15' },
+    { precipitation_probability: 15 }]) {
+    const bundle = normalizeOpenMeteoWeather({
+      ...payload, current: { ...payload.current, ...overrides },
+    }, null, SAMPLE_LOC);
+    assert.equal(bundle.current.weatherCode, 51);
+    assert.ok(bundle.hourly.length > 0);
+    assert.ok(bundle.hourly.every(hour => hour.weatherCode === 51));
+  }
+  assert.equal(normalizeOpenMeteoWeather({ current: payload.current }, null, SAMPLE_LOC).current.weatherCode, 51);
 });
 
 test('normalizeOpenMeteoWeather rejects malformed payloads and handles missing optional fields', () => {
