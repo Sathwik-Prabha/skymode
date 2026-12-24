@@ -27,6 +27,7 @@ import { LifestyleCards } from './components/LifestyleCards';
 import { HourlyForecast } from './components/HourlyForecast';
 import { DailyForecast } from './components/DailyForecast';
 import { WeatherInsights } from './components/WeatherInsights';
+import { PrivacyDisclaimerModal } from './components/PrivacyDisclaimerModal';
 import { SettingsModal } from './components/SettingsModal';
 import { WeatherErrorCard, WeatherSkeleton } from './components/WeatherSkeleton';
 import { LiquidGlassOptics } from './components/LiquidGlassOptics';
@@ -220,6 +221,7 @@ export default function App() {
   const locationSelectionEpochRef = useRef(0);
   const [geolocating, setGeolocating] = useState<boolean>(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [alertsModalOpen, setAlertsModalOpen] = useState<boolean>(false);
   const [chatOpen, setChatOpen] = useState<boolean>(false);
@@ -902,7 +904,18 @@ export default function App() {
         {/* Quiet Editorial Footer (hidden in full-bleed 3D Sky mode) */}
         {activeView !== 'sky3d' && (
           <footer className="sky-footer-glass py-6 pb-24 md:pb-8">
-            <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-xs sky-hero-muted">
+            <div className="relative w-full max-w-[1400px] mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-xs sky-hero-muted">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setPrivacyOpen(true);
+                }}
+                className="absolute -top-5 right-4 sm:right-6 leading-4 underline decoration-current/40 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current rounded-sm"
+              >
+                Privacy &amp; Disclaimer
+              </button>
               <div className="flex items-center gap-2">
                 <span className="font-display font-bold sky-hero-ink">
                   SKYMODE
@@ -943,6 +956,8 @@ export default function App() {
             </div>
           </footer>
         )}
+
+        {privacyOpen && <PrivacyDisclaimerModal onClose={() => setPrivacyOpen(false)} />}
 
         <SettingsModal
           open={settingsOpen}
