@@ -1,0 +1,33 @@
+{
+  "Favorites": {
+    "before": [
+      "Vijayawada",
+      "New York",
+      "Tokyo",
+      "London"
+    ],
+    "after": [
+      "New York",
+      "Vijayawada",
+      "Tokyo",
+      "London"
+    ],
+    "removed": [
+      "New York",
+      "Tokyo",
+      "London"
+    ]
+  },
+  "Compare swap": {
+    "before": [
+      "New York",
+      "Tokyo"
+    ],
+    "after": [
+      "Tokyo",
+      "New York"
+    ]
+  },
+  "GPS permission denied": "Controlled denial renders the expected notice",
+  "GPS timeout": "Controlled timeout renders the expected notice"
+}

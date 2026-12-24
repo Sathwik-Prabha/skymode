@@ -1,0 +1,245 @@
+{
+  "screens": [
+    {
+      "file": "docs/refinement-screenshots/vijayawada-320.jpg",
+      "scene": "evening",
+      "condition": "clear",
+      "width": 320,
+      "scrollWidth": 320,
+      "nav": [
+        "Forecast",
+        "3D Sky",
+        "Compare",
+        "Saved"
+      ],
+      "fixed": "2026-12-24T12:03:00.000Z",
+      "observed": "2026-12-24T19:30",
+      "observedCode": 0,
+      "scenarioTime": "2026-12-24T17:33",
+      "aqi": 160
+    },
+    {
+      "file": "docs/refinement-screenshots/vijayawada-390.jpg",
+      "scene": "evening",
+      "condition": "clear",
+      "width": 390,
+      "scrollWidth": 390,
+      "nav": [
+        "Forecast",
+        "3D Sky",
+        "Compare",
+        "Saved"
+      ],
+      "fixed": "2026-12-24T12:03:00.000Z",
+      "observed": "2026-12-24T19:30",
+      "observedCode": 0,
+      "scenarioTime": "2026-12-24T17:33",
+      "aqi": 160
+    },
+    {
+      "file": "docs/refinement-screenshots/vijayawada-500.jpg",
+      "scene": "evening",
+      "condition": "clear",
+      "width": 500,
+      "scrollWidth": 500,
+      "nav": [
+        "Forecast",
+        "3D Sky",
+        "Compare",
+        "Saved"
+      ],
+      "fixed": "2026-12-24T12:03:00.000Z",
+      "observed": "2026-12-24T19:30",
+      "observedCode": 0,
+      "scenarioTime": "2026-12-24T17:33",
+      "aqi": 160
+    },
+    {
+      "file": "docs/refinement-screenshots/vijayawada-768.jpg",
+      "scene": "evening",
+      "condition": "clear",
+      "width": 768,
+      "scrollWidth": 768,
+      "nav": [],
+      "fixed": "2026-12-24T12:03:00.000Z",
+      "observed": "2026-12-24T19:30",
+      "observedCode": 0,
+      "scenarioTime": "2026-12-24T17:33",
+      "aqi": 160
+    },
+    {
+      "file": "docs/refinement-screenshots/vijayawada-1440.jpg",
+      "scene": "evening",
+      "condition": "clear",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "nav": [
+        "Forecast",
+        "3D Sky",
+        "Compare",
+        "Saved (3)"
+      ],
+      "fixed": "2026-12-24T12:03:00.000Z",
+      "observed": "2026-12-24T19:30",
+      "observedCode": 0,
+      "scenarioTime": "2026-12-24T17:33",
+      "aqi": 160
+    },
+    {
+      "file": "docs/refinement-screenshots/new-york-320.jpg",
+      "scene": "morning",
+      "condition": "rain",
+      "width": 320,
+      "scrollWidth": 320,
+      "nav": [
+        "Forecast",
+        "3D Sky",
+        "Compare",
+        "Saved"
+      ],
+      "fixed": "2026-12-24T14:00:00.000Z",
+      "observed": "2026-12-24T09:00",
+      "observedCode": 65,
+      "scenarioTime": "2026-12-24T09:00",
+      "aqi": 45
+    },
+    {
+      "file": "docs/refinement-screenshots/new-york-390.jpg",
+      "scene": "morning",
+      "condition": "rain",
+      "width": 390,
+      "scrollWidth": 390,
+      "nav": [
+        "Forecast",
+        "3D Sky",
+        "Compare",
+        "Saved"
+      ],
+      "fixed": "2026-12-24T14:00:00.000Z",
+      "observed": "2026-12-24T09:00",
+      "observedCode": 65,
+      "scenarioTime": "2026-12-24T09:00",
+      "aqi": 45
+    },
+    {
+      "file": "docs/refinement-screenshots/new-york-500.jpg",
+      "scene": "morning",
+      "condition": "rain",
+      "width": 500,
+      "scrollWidth": 500,
+      "nav": [
+        "Forecast",
+        "3D Sky",
+        "Compare",
+        "Saved"
+      ],
+      "fixed": "2026-12-24T14:00:00.000Z",
+      "observed": "2026-12-24T09:00",
+      "observedCode": 65,
+      "scenarioTime": "2026-12-24T09:00",
+      "aqi": 45
+    },
+    {
+      "file": "docs/refinement-screenshots/new-york-768.jpg",
+      "scene": "morning",
+      "condition": "rain",
+      "width": 768,
+      "scrollWidth": 768,
+      "nav": [],
+      "fixed": "2026-12-24T14:00:00.000Z",
+      "observed": "2026-12-24T09:00",
+      "observedCode": 65,
+      "scenarioTime": "2026-12-24T09:00",
+      "aqi": 45
+    },
+    {
+      "file": "docs/refinement-screenshots/new-york-1440.jpg",
+      "scene": "morning",
+      "condition": "rain",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "nav": [
+        "Forecast",
+        "3D Sky",
+        "Compare",
+        "Saved (3)"
+      ],
+      "fixed": "2026-12-24T14:00:00.000Z",
+      "observed": "2026-12-24T09:00",
+      "observedCode": 65,
+      "scenarioTime": "2026-12-24T09:00",
+      "aqi": 45
+    }
+  ],
+  "checks": [
+    {
+      "name": "500px mobile nav",
+      "status": "PASS",
+      "detail": [
+        "Forecast",
+        "3D Sky",
+        "Compare",
+        "Saved"
+      ]
+    },
+    {
+      "name": "Live global search and Vijayawada forecast",
+      "status": "PASS",
+      "detail": {
+        "searchStatus": 200,
+        "first": "Vijayawada, NTR, Andhra Pradesh, India",
+        "count": 3,
+        "timezone": "Asia/Kolkata",
+        "code": 0,
+        "scene": "night"
+      }
+    },
+    {
+      "name": "Temperature toggle",
+      "status": "PASS"
+    },
+    {
+      "name": "Hourly chart and daily disclosure",
+      "status": "PASS"
+    },
+    {
+      "name": "Radar play and AQI scale",
+      "status": "PASS"
+    },
+    {
+      "name": "Compare and swap A/B",
+      "status": "PASS",
+      "detail": {
+        "before": [
+          "Vijayawada"
+        ],
+        "after": [
+          "New York",
+          "Vijayawada",
+          "Side-by-Side Breakdown"
+        ]
+      }
+    },
+    {
+      "name": "Favorites add/remove/reorder/persist",
+      "status": "CHECK FAILED",
+      "detail": "locator.click: Timeout 11000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Save city', exact: true })\u001b[22m\n"
+    },
+    {
+      "name": "Actual software WebGL and canvas unmount",
+      "status": "PASS",
+      "detail": "Two mounts rendered a canvas and unmounted on return"
+    },
+    {
+      "name": "Offline warm forecast",
+      "status": "PASS",
+      "detail": "Offline mode · showing cached weather where available"
+    },
+    {
+      "name": "WebGL disabled fallback",
+      "status": "PASS"
+    }
+  ],
+  "runtime": [],
+  "chrome": "159.0.8154.113"
+}

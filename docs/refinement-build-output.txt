@@ -1,0 +1,45 @@
+
+> skymode@0.0.0 build
+> vite build
+
+vite v8.4.5 building client environment for production...
+transforming...
+✓ 2139 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/manifest.webmanifest                          0.57 kB
+dist/index.html                                    3.43 kB │ gzip:   1.28 kB
+dist/assets/index-DEl_9sdN.css                   150.75 kB │ gzip:  23.94 kB
+dist/assets/arrow-up-UNphrP1j.js                   0.15 kB │ gzip:   0.15 kB
+dist/assets/play-D20HPFKv.js                       0.62 kB │ gzip:   0.34 kB
+dist/assets/rolldown-runtime-Dd404Og2.js           1.05 kB │ gzip:   0.57 kB
+dist/assets/workbox-window.prod.es5-Bd17z0YL.js    5.65 kB │ gzip:   2.20 kB
+dist/assets/SavedCities-D29kBPSG.js               13.61 kB │ gzip:   4.50 kB
+dist/assets/WeatherChatDrawer-tfm4pQ9X.js         18.10 kB │ gzip:   6.65 kB
+dist/assets/CityCompare-B45Ig7g3.js               21.86 kB │ gzip:   6.18 kB
+dist/assets/PrecipitationRadar-D7Y0M-ly.js        43.40 kB │ gzip:  14.19 kB
+dist/assets/Sky3DObservatory-Dojjb-Jr.js         181.10 kB │ gzip:  53.58 kB
+dist/assets/three-core-B4NUy-mx.js               198.71 kB │ gzip:  52.44 kB
+dist/assets/react-runtime-abKbf8a7.js            217.83 kB │ gzip:  67.89 kB
+dist/assets/three-renderer--HE5UlJz.js           351.76 kB │ gzip:  83.92 kB
+dist/assets/index-Bh2ANEfz.js                    429.86 kB │ gzip: 125.39 kB
+
+✓ built in 6.15s
+
+PWA v2.0.0
+Building src/sw.ts service worker ("es" format)...
+vite v8.4.5 building client environment for production...
+transforming...
+✓ 93 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/sw.mjs  27.46 kB │ gzip: 9.08 kB
+
+✓ built in 243ms
+
+PWA v2.0.0
+mode      injectManifest
+format:   es
+precache  31 entries (1868.21 KiB)
+files generated
+  dist/sw.js

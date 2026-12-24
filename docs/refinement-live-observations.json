@@ -1,0 +1,23 @@
+{
+  "archive": {
+    "status": 429
+  },
+  "production push endpoint": {
+    "status": 404,
+    "type": "text/html; charset=utf-8"
+  },
+  "GPS browser-supplied test fix": {
+    "latitude": 16.51,
+    "longitude": 80.65,
+    "name": "Vijayawada"
+  },
+  "Weather Assistant live city and AQI": {
+    "status": 200,
+    "city": "Saved locations (3): New York, United States; Tokyo, Japan; London, United Kingdom.",
+    "aqi": "User unit preferences: Temperature=°C, Wind=kmh, Pressure=hPa, Visibility=km, AQI scale=US.",
+    "reply": "Currently in Vijayawada, it is a clear night at 25°C with a US AQI of 159, which is considered unhealthy."
+  },
+  "GPS denied": {
+    "error": "locator.waitFor: Timeout 8000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText(/permission denied/i).first() to be visible\u001b[22m\n"
+  }
+}
