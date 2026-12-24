@@ -20,7 +20,7 @@ test('dedupes same-name nearby duplicates, keeps higher population', () => {
 
 test('exact match + population ranks real city first, limits to 6', () => {
   const many = Array.from({ length: 12 }, (_, i) =>
-    loc({ latitude: 20 + i * 2, longitude: -99 - i, population: i * 100 }));
+    loc({ admin1: String.fromCharCode(65 + i), latitude: 20 + i * 2, longitude: -99 - i, population: i * 100 }));
   const out = rankAndDedupeLocations(many, 'texas');
   assert.equal(out.length, 6);
   assert.equal(normalizePlaceName('Nāyudupet'), 'nayudupet');

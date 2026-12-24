@@ -1,9 +1,8 @@
 import type { GeoLocation, WeatherBundle } from '../types/weather';
 import { normalizeOpenMeteoWeather } from '../utils/weather';
 import { clearClimateNormalsCache } from './climateNormals';
-import { rankAndDedupeLocations } from '../utils/geocoding';
+export { searchLocations } from './locationSearch';
 
-const GEOCODING_BASE = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_BASE = 'https://api.open-meteo.com/v1/forecast';
 const AIR_QUALITY_BASE = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 
@@ -100,60 +99,6 @@ export function clearWeatherCache(): void {
   } catch {
     // ignore
   }
-}
-
-export async function searchLocations(query: string, signal?: AbortSignal): Promise<GeoLocation[]> {
-  const trimmed = query.trim();
-  if (trimmed.length < 2) return [];
-
-  const params = new URLSearchParams({
-    name: trimmed,
-    count: '20',
-    language: 'en',
-    format: 'json',
-  });
-
-  const res = await fetch(`${GEOCODING_BASE}?${params.toString()}`, { signal });
-  if (!res.ok) {
-    throw new Error(`Location search failed (HTTP ${res.status}).`);
-  }
-
-  const data = (await res.json()) as {
-    results?: Array<{
-      id: number;
-      name: string;
-      admin1?: string;
-      admin2?: string;
-      population?: number;
-      country?: string;
-      country_code?: string;
-      feature_code?: string;
-      latitude: number;
-      longitude: number;
-      timezone?: string;
-    }>;
-  };
-
-  if (!Array.isArray(data.results) || data.results.length === 0) {
-    return [];
-  }
-
-  const mapped = data.results
-    .filter((r) => typeof r.latitude === 'number' && typeof r.longitude === 'number' && typeof r.name === 'string')
-    .map((r) => ({
-      id: String(r.id),
-      name: r.name,
-      admin1: r.admin1,
-      admin2: r.admin2,
-      population: r.population,
-      country: r.country || r.country_code || 'Unknown region',
-      countryCode: r.country_code,
-      featureCode: r.feature_code,
-      latitude: r.latitude,
-      longitude: r.longitude,
-      timezone: r.timezone,
-    }));
-  return rankAndDedupeLocations(mapped, trimmed, 6);
 }
 
 export async function fetchWeatherAndAqi(
