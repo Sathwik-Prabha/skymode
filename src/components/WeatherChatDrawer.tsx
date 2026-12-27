@@ -21,6 +21,7 @@ import {
   buildWeatherContextSummary,
   MAX_CHAT_MESSAGE_CHARS,
   parseSafeMarkdownBlocks,
+  type SafeInlineRun,
 } from '../utils/weatherChat';
 import { formatTemp, getWeatherCondition } from '../utils/weather';
 
@@ -66,6 +67,16 @@ function makeMessageId(prefix: string): string {
 const FormattedAssistantText: React.FC<{ text: string }> = ({ text }) => {
   const blocks = useMemo(() => parseSafeMarkdownBlocks(text), [text]);
   if (blocks.length === 0) return null;
+  const renderRun = (run: SafeInlineRun, index: number) => {
+    const label = run.bold
+      ? <strong className="font-semibold text-slate-950 dark:text-white">{run.text}</strong>
+      : run.text;
+    return run.href ? (
+      <a key={index} href={run.href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+        {label}
+      </a>
+    ) : <React.Fragment key={index}>{label}</React.Fragment>;
+  };
 
   return (
     <div className="space-y-2.5 text-[14px] leading-relaxed text-slate-800 dark:text-slate-100">
@@ -75,15 +86,7 @@ const FormattedAssistantText: React.FC<{ text: string }> = ({ text }) => {
             <ul key={bIdx} className="space-y-1.5 pl-4 list-disc marker:text-[#6D4AFF] dark:marker:text-[#C8F560]">
               {block.items.map((runs, iIdx) => (
                 <li key={iIdx}>
-                  {runs.map((run, rIdx) =>
-                    run.bold ? (
-                      <strong key={rIdx} className="font-semibold text-slate-950 dark:text-white">
-                        {run.text}
-                      </strong>
-                    ) : (
-                      <React.Fragment key={rIdx}>{run.text}</React.Fragment>
-                    )
-                  )}
+                  {runs.map(renderRun)}
                 </li>
               ))}
             </ul>
@@ -92,15 +95,7 @@ const FormattedAssistantText: React.FC<{ text: string }> = ({ text }) => {
 
         return (
           <p key={bIdx}>
-            {block.runs.map((run, rIdx) =>
-              run.bold ? (
-                <strong key={rIdx} className="font-semibold text-slate-950 dark:text-white">
-                  {run.text}
-                </strong>
-              ) : (
-                <React.Fragment key={rIdx}>{run.text}</React.Fragment>
-              )
-            )}
+            {block.runs.map(renderRun)}
           </p>
         );
       })}

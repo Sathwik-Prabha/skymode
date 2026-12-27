@@ -1487,7 +1487,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
 
       {/* Ultra-Slim Single-Row Telemetry Strip (NO backdrop-filter over WebGL) */}
       <div
-        className={`sky3d-glass pointer-events-auto absolute top-[98px] sm:top-[114px] lg:top-[126px] left-3 sm:left-6 lg:left-[4.2%] z-10 max-w-[calc(100vw-1.5rem)] inline-flex items-center gap-2 sm:gap-2.5 rounded-full px-3.5 py-2 sm:px-4 text-white transition-all duration-300 ${
+        className={`sky3d-glass sky3d-readout pointer-events-auto absolute top-[98px] sm:top-[114px] lg:top-[126px] left-3 sm:left-6 lg:left-[4.2%] z-10 max-w-[calc(100vw-1.5rem)] inline-flex items-center gap-2 sm:gap-2.5 rounded-full px-3.5 py-2 sm:px-4 text-white transition-all duration-300 ${
           dockCollapsed ? 'opacity-0 -translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'
         }`}
       >
@@ -1496,7 +1496,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
           onClick={onBackToForecast}
           aria-label="Back to Forecast"
           title="Back to Forecast"
-          className="inline-flex items-center gap-1 text-xs font-medium text-slate-300 hover:text-white transition-colors shrink-0"
+          className="inline-flex items-center gap-1 text-xs font-medium sky3d-muted hover:text-white transition-colors shrink-0"
         >
           <ArrowLeft className="w-3.5 h-3.5 text-[#B8A1FF]" aria-hidden="true" />
           <span className="hidden sm:inline">Forecast</span>
@@ -1513,11 +1513,11 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
             <span className="rounded-md bg-[#B8A1FF]/20 border border-[#B8A1FF]/40 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#D6C7FF] shrink-0">
               {telemetry.timeLabel}
             </span>
-            <span className="text-[11px] text-slate-200 truncate max-w-[130px] sm:max-w-[180px]">
+            <span className="text-[11px] sky3d-muted truncate max-w-[130px] sm:max-w-[180px]">
               {telemetry.label}
             </span>
             <span className="hidden md:inline-block h-3 w-px bg-white/15 shrink-0" aria-hidden="true" />
-            <span className="hidden md:inline text-[11px] text-slate-400 shrink-0">
+            <span className="hidden md:inline text-[11px] sky3d-muted shrink-0">
               Simulated scene · live city {formatTemp(bundle.current.temperatureC, tempUnit)}
             </span>
           </>
@@ -1527,14 +1527,14 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
               {formatTemp(telemetry.temperatureC, tempUnit)}
             </span>
 
-            <span className="text-[11px] text-slate-300/85 truncate max-w-[100px] sm:max-w-[150px]">
+            <span className="text-[11px] sky3d-muted truncate max-w-[100px] sm:max-w-[150px]">
               {telemetry.label}
             </span>
 
             {telemetry.windSpeedReported && (
               <>
                 <span className="hidden md:inline-block h-3 w-px bg-white/15 shrink-0" aria-hidden="true" />
-                <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-slate-300 font-mono-num shrink-0">
+                <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] sky3d-muted font-mono-num shrink-0">
                   {telemetry.windDirectionReported && (
                     <WindDirectionIndicator degrees={telemetry.windDirectionDeg} variant="compact" />
                   )}
@@ -1551,7 +1551,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
             {telemetry.cloudCoverageReported && (
               <>
                 <span className="hidden xl:inline-block h-3 w-px bg-white/15 shrink-0" aria-hidden="true" />
-                <span className="hidden xl:inline text-[11px] text-slate-300/85 font-mono-num shrink-0">
+                <span className="hidden xl:inline text-[11px] sky3d-muted font-mono-num shrink-0">
                   {Math.round(telemetry.cloudCoverage * 100)}% cloud
                 </span>
               </>
@@ -1709,7 +1709,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
           }`}
         >
           <div className="overflow-hidden">
-            <div className="sky3d-glass rounded-2xl px-2.5 sm:px-3 py-1.5 space-y-1.5">
+            <div className="sky3d-glass sky3d-readout rounded-2xl px-2.5 sm:px-3 py-1.5 space-y-1.5">
               {/* Row 1: 24-Hour Live Forecast Timeline Scrubber + Timelapse Play/Pause */}
               <div className="flex items-center gap-2 sm:gap-3">
                 <button
@@ -1732,7 +1732,7 @@ export const Sky3DObservatory: React.FC<Sky3DObservatoryProps> = ({
                 </button>
                 <label
                   htmlFor="sky3d-hour-scrubber"
-                  className="text-[11px] font-medium text-slate-400 whitespace-nowrap shrink-0"
+                  className="text-[11px] font-medium sky3d-muted whitespace-nowrap shrink-0"
                 >
                   24h Sky
                 </label>

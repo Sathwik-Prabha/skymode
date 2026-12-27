@@ -14,6 +14,7 @@ interface LocationSearchProps {
   compact?: boolean;
   label?: string;
   frameless?: boolean;
+  wideDropdown?: boolean;
 }
 
 export const LocationSearch: React.FC<LocationSearchProps> = ({
@@ -26,6 +27,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
   compact = false,
   label = 'Search city',
   frameless = false,
+  wideDropdown = false,
 }) => {
   const [query, setQuery] = useState('');
   const [{ status, results }, setSearch] = useState<SearchState>({ status: 'idle', results: [] });
@@ -204,7 +206,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
           id={listboxId}
           role="listbox"
           aria-label="Location suggestions"
-          className="sky-search-dropdown absolute left-0 right-0 top-[calc(100%+8px)] z-[100] rounded-[24px] border max-h-[min(62dvh,26rem)] overflow-y-auto overscroll-contain p-1.5"
+          className={`sky-search-dropdown absolute right-0 top-[calc(100%+8px)] z-[100] w-full rounded-[24px] max-h-[min(62dvh,26rem)] overflow-y-auto overscroll-contain p-1.5 ${wideDropdown ? 'sky-search-dropdown-wide' : ''}`}
         >
           {onUseCurrentLocation && (
             <button
@@ -215,7 +217,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
                 onUseCurrentLocation();
               }}
               disabled={geolocating}
-              className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-medium text-[#6D4AFF] dark:text-[#B8A1FF] hover:bg-slate-50 dark:hover:bg-white/[0.04] border-b border-slate-100 dark:border-white/8 transition-colors focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-white/[0.06]"
+              className="sky-search-action w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-medium transition-colors"
             >
               {geolocating ? (
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
@@ -249,10 +251,10 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
                     type="button"
                     onClick={() => handleChoose(loc)}
                     title={[loc.name, locationSubtitle(loc)].filter(Boolean).join(', ')}
-                    className="flex items-center justify-between gap-1 bg-current/5 px-3 py-2.5 text-sm font-medium hover:bg-current/10 aria-selected:ring-2 aria-selected:ring-current"
+                    className="sky-search-pill flex items-center justify-between gap-1 px-3 py-2.5 text-sm font-medium transition-colors"
                   >
                     {loc.name}
-                    <span className="text-[11px] opacity-70">{loc.countryCode}</span>
+                    <span className="sky-search-muted text-[11px]">{loc.countryCode}</span>
                   </button>
                 ))}
               </div>
@@ -293,30 +295,26 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
                   type="button"
                   onClick={() => handleChoose(loc)}
                   title={[loc.name, locationSubtitle(loc)].filter(Boolean).join(', ')}
-                  className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${
-                    activeIndex === idx
-                      ? 'bg-slate-100 dark:bg-white/[0.08]'
-                      : 'hover:bg-slate-50 dark:hover:bg-white/[0.04]'
-                  }`}
+                  className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon className="w-3.5 h-3.5 shrink-0 text-[#6D4AFF] dark:text-[#B8A1FF]" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <div dir="auto" className="text-sm font-medium text-slate-900 dark:text-[#F5F3EF] [overflow-wrap:anywhere]">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <Icon className="sky-search-action w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <div dir="auto" className="text-sm font-medium [overflow-wrap:anywhere]">
                         {loc.name}
                       </div>
-                      <div dir="auto" className="text-xs text-slate-500 dark:text-slate-400 [overflow-wrap:anywhere]">
+                      <div dir="auto" className="sky-search-muted text-xs [overflow-wrap:anywhere]">
                         {locationSubtitle(loc)}
                       </div>
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
+                  <div className="sky-search-muted shrink-0 text-right tabular-nums">
                     {loc.countryCode && (
-                      <div className="font-mono-num text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <div className="font-mono-num text-[11px] font-medium">
                         {loc.countryCode}
                       </div>
                     )}
-                    <div className="font-mono-num text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    <div className="font-mono-num text-[10px] font-medium">
                       {loc.latitude.toFixed(4)}°, {loc.longitude.toFixed(4)}°
                     </div>
                   </div>

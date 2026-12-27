@@ -30,6 +30,7 @@ export interface SanitizedChatTurn {
 export interface SafeInlineRun {
   text: string;
   bold: boolean;
+  href?: string;
 }
 
 export type SafeMarkdownBlock =
@@ -273,28 +274,43 @@ export function buildStarterPrompts(
 /**
  * Parses inline **bold** segments into safe React-renderable runs without HTML injection.
  */
-function parseInlineBold(line: string): SafeInlineRun[] {
-  const runs: SafeInlineRun[] = [];
-  const regex = /\*\*([^*]+)\*\*/g;
-  let lastIdx = 0;
-  let match: RegExpExecArray | null = regex.exec(line);
+function safeMarkdownHref(destination: string): string | undefined {
+  if (!/^https?:\/\//i.test(destination)) return;
+  try {
+    const url = new URL(destination);
+    if (url.protocol === 'https:' || url.protocol === 'http:') return url.href;
+  } catch {
+    // Keep the label as plain text when the destination is invalid.
+  }
+}
 
-  while (match !== null) {
+function parseInline(line: string, bold = false): SafeInlineRun[] {
+  const runs: SafeInlineRun[] = [];
+  const tokens = /\[([^\[\]]+)\]\((<[^<>\s]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'))?\)|\*\*([^*]+)\*\*/g;
+  let lastIdx = 0;
+  for (const match of line.matchAll(tokens)) {
     if (match.index > lastIdx) {
-      runs.push({ text: line.slice(lastIdx, match.index), bold: false });
+      runs.push({ text: line.slice(lastIdx, match.index), bold });
     }
-    if (match[1]) {
-      runs.push({ text: match[1], bold: true });
+    if (match[2]) {
+      const destination = match[2].replace(/^<|>$/g, '');
+      const href = safeMarkdownHref(destination);
+      runs.push({
+        text: match[1],
+        bold,
+        ...(href ? { href } : {}),
+      });
+    } else {
+      runs.push(...parseInline(match[3], true));
     }
     lastIdx = match.index + match[0].length;
-    match = regex.exec(line);
   }
 
   if (lastIdx < line.length) {
-    runs.push({ text: line.slice(lastIdx), bold: false });
+    runs.push({ text: line.slice(lastIdx), bold });
   }
 
-  return runs.length > 0 ? runs : [{ text: line, bold: false }];
+  return runs;
 }
 
 /**
@@ -313,7 +329,7 @@ export function parseSafeMarkdownBlocks(text: string): SafeMarkdownBlock[] {
     if (paragraphLines.length === 0) return;
     blocks.push({
       type: 'paragraph',
-      runs: parseInlineBold(paragraphLines.join(' ').trim()),
+      runs: parseInline(paragraphLines.join(' ').trim()),
     });
     paragraphLines = [];
   };
@@ -335,7 +351,7 @@ export function parseSafeMarkdownBlocks(text: string): SafeMarkdownBlock[] {
     const bulletMatch = /^(?:[-*•]|\d+\.)\s+(.+)$/.exec(trimmed);
     if (bulletMatch) {
       flushParagraph();
-      listItems.push(parseInlineBold(bulletMatch[1].trim()));
+      listItems.push(parseInline(bulletMatch[1].trim()));
       continue;
     }
 

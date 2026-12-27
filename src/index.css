@@ -1661,7 +1661,7 @@ html[data-sky-scene="afternoon"] .liquid-glass-sub{background:rgba(10,40,100,.16
 /* === CLEAR Apple Liquid Glass everywhere — NO blue/navy tint overlay ===
    Neutral clear glass only: white sheen + tiny neutral black/white scrim
    for readability. Sky photo/scene shows through every surface. */
-html[data-contrast-mode="light-text"] :is(.liquid-glass,.liquid-glass-focal,.liquid-glass-hero,.lg-panel-glass,.lg-nav-pill,.lg-controls-pill,.liquid-glass-bar,.sky3d-glass,.lg-ask-ai-pill,.sky-footer-glass,.sky-notice-strip){
+html[data-contrast-mode="light-text"] :is(.liquid-glass,.liquid-glass-focal,.liquid-glass-hero,.lg-panel-glass,.lg-nav-pill,.lg-controls-pill,.liquid-glass-bar,.sky3d-glass:not(.sky3d-readout),.lg-ask-ai-pill,.sky-footer-glass,.sky-notice-strip){
  background:linear-gradient(135deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.05) 45%,rgba(255,255,255,.02) 100%),linear-gradient(135deg,rgba(0,0,0,.10),rgba(0,0,0,.04))!important;
  -webkit-backdrop-filter:blur(26px) saturate(170%)!important;backdrop-filter:blur(26px) saturate(170%)!important;
  border:1px solid rgba(255,255,255,.34)!important;border-top:1px solid rgba(255,255,255,.68)!important;
@@ -1683,7 +1683,7 @@ html[data-contrast-mode="dark-text"] :is(.liquid-glass-sub,.liquid-glass-search,
  -webkit-backdrop-filter:blur(22px) saturate(155%)!important;backdrop-filter:blur(22px) saturate(155%)!important;
  border:1px solid rgba(255,255,255,.66)!important;color:#10243e!important}
 /* Specificity lock: clear glass beats older scene-tinted rules */
-html[data-sky-scene][data-contrast-mode="light-text"] :is(.liquid-glass,.liquid-glass-focal,.liquid-glass-hero,.lg-panel-glass,.lg-nav-pill,.lg-controls-pill,.liquid-glass-bar,.sky3d-glass){
+html[data-sky-scene][data-contrast-mode="light-text"] :is(.liquid-glass,.liquid-glass-focal,.liquid-glass-hero,.lg-panel-glass,.lg-nav-pill,.lg-controls-pill,.liquid-glass-bar,.sky3d-glass:not(.sky3d-readout)){
  background:linear-gradient(135deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.05) 45%,rgba(255,255,255,.02) 100%),linear-gradient(135deg,rgba(0,0,0,.10),rgba(0,0,0,.04))!important}
 html[data-sky-scene][data-contrast-mode="light-text"] .liquid-glass-sub{background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.04)),linear-gradient(135deg,rgba(0,0,0,.12),rgba(0,0,0,.05))!important}
 
@@ -1708,23 +1708,42 @@ html[data-contrast-mode="dark-text"] .sky-temp-grad{background:none!important;-w
 .sky-odo-digit{overflow:hidden;padding-inline:.015em;margin-inline:-.015em}
 
 /* === Consolidated overlay Liquid Glass (single source) ===
-   Dropdown: high-opacity frost (no background text bleed).
    Modal/drawer: translucent frosted Liquid Glass.
    Lime CTAs excluded from white-text/shadow rules (dark ink). */
 .sky-modal-scrim{background:rgba(0,0,0,.16)!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.sky-search-dropdown{background:#fff;isolation:isolate;z-index:100!important}
-.sky-search-dropdown :is(button){border-radius:14px}
+/* Shared search surface across the dashboard, 3D Sky, Compare, and Saved Cities. */
+.sky-search-dropdown {
+  background: rgba(15, 20, 34, .76);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, .16);
+  box-shadow: 0 18px 42px -16px rgba(0, 0, 0, .55), inset 0 1px rgba(255, 255, 255, .20);
+  color: white;
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .28) transparent;
+}
+
+.sky-search-dropdown-wide { min-width: min(380px, calc(100vw - 2rem)); }
+.sky-search-dropdown button { border-radius: 14px; }
+.sky-search-dropdown .sky-search-muted { color: rgba(255, 255, 255, .82); }
+.sky-search-dropdown :is(a, .sky-search-action) { color: #ded4ff; }
+.sky-search-dropdown .sky-search-pill { background: rgba(255, 255, 255, .05); }
+.sky-search-dropdown button:is(:hover, :focus-visible, [aria-selected="true"]) {
+  background: rgba(255, 255, 255, .10);
+}
+.sky-search-dropdown :focus-visible { outline: 2px solid #b8a1ff; outline-offset: -2px; }
+
+@supports not (scrollbar-color: auto) {
+  .sky-search-dropdown::-webkit-scrollbar { width: 6px; }
+  .sky-search-dropdown::-webkit-scrollbar-track { background: transparent; }
+  .sky-search-dropdown::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, .28);
+    border-radius: 999px;
+  }
+}
+
 .sky-modal-glass{scroll-padding-bottom:2rem}
-html[data-sky-scene][data-contrast-mode="light-text"] .sky-search-dropdown{
- background:linear-gradient(135deg,rgba(255,255,255,.12),rgba(255,255,255,.04)),#19191e!important;
- border:1px solid rgba(255,255,255,.38)!important;border-top:1px solid rgba(255,255,255,.74)!important;
- box-shadow:0 28px 60px -16px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.55)!important;
- color:#fff!important;text-shadow:0 1px 8px rgba(0,0,0,.55)}
-html[data-sky-scene][data-contrast-mode="dark-text"] .sky-search-dropdown{
- background:#fff!important;
- border:1px solid rgba(255,255,255,.78)!important;border-top:1px solid rgba(255,255,255,.98)!important;
- box-shadow:0 28px 60px -18px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.92)!important;
- color:#10243e!important;text-shadow:none}
 html[data-sky-scene][data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer){
  background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05)),linear-gradient(145deg,rgba(20,24,34,.62),rgba(20,24,34,.62))!important;
  -webkit-backdrop-filter:blur(36px) saturate(170%)!important;backdrop-filter:blur(36px) saturate(170%)!important;
@@ -1738,16 +1757,16 @@ html[data-sky-scene][data-contrast-mode="dark-text"] :is(.sky-modal-glass,.lg-ch
  box-shadow:0 28px 60px -18px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.92)!important;
  color:#10243e!important;text-shadow:none}
 /* Contrast locks; lime CTAs (.bg-[#C8F560] / .dark:bg-[#C8F560]) excluded */
-html[data-contrast-mode="light-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(button,a,input,textarea,select):not(.bg-\[\#C8F560\]):not(.dark\:bg-\[\#C8F560\]){color:#fff}
-html[data-contrast-mode="light-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(button,a):not(.bg-\[\#C8F560\]):not(.dark\:bg-\[\#C8F560\]):is(:hover,:focus-visible){color:#fff!important;background-color:rgba(255,255,255,.16)}
-html[data-contrast-mode="light-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(p,span,li,div,button,a,input,textarea,label):not(.bg-\[\#C8F560\]):not(.dark\:bg-\[\#C8F560\]){text-shadow:0 1px 6px rgba(0,0,0,.45)}
-html[data-contrast-mode="dark-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(button,a,input,textarea,select){color:#10243e}
-html[data-contrast-mode="dark-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(button,a):is(:hover,:focus-visible){color:#10243e!important;background-color:rgba(255,255,255,.55)}
+html[data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is(button,a,input,textarea,select):not(.bg-\[\#C8F560\]):not(.dark\:bg-\[\#C8F560\]){color:#fff}
+html[data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is(button,a):not(.bg-\[\#C8F560\]):not(.dark\:bg-\[\#C8F560\]):is(:hover,:focus-visible){color:#fff!important;background-color:rgba(255,255,255,.16)}
+html[data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is(p,span,li,div,button,a,input,textarea,label):not(.bg-\[\#C8F560\]):not(.dark\:bg-\[\#C8F560\]){text-shadow:0 1px 6px rgba(0,0,0,.45)}
+html[data-contrast-mode="dark-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is(button,a,input,textarea,select){color:#10243e}
+html[data-contrast-mode="dark-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is(button,a):is(:hover,:focus-visible){color:#10243e!important;background-color:rgba(255,255,255,.55)}
 html[data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer) [role="group"] [aria-pressed="true"]{background:rgba(255,255,255,.26)!important;color:#fff!important}
 html[data-contrast-mode="dark-text"] :is(.sky-modal-glass,.lg-chat-drawer) [role="group"] [aria-pressed="true"]{background:#10243e!important;color:#fff!important}
-html[data-contrast-mode="light-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(input,textarea)::placeholder{color:rgba(255,255,255,.78)!important;opacity:1}
-html[data-contrast-mode="dark-text"] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :is(input,textarea)::placeholder{color:rgba(16,36,62,.72)!important;opacity:1}
-html[data-contrast-mode] :is(.sky-search-dropdown,.sky-modal-glass,.lg-chat-drawer) :focus-visible{outline:2px solid rgba(184,161,255,.95);outline-offset:2px}
+html[data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is(input,textarea)::placeholder{color:rgba(255,255,255,.78)!important;opacity:1}
+html[data-contrast-mode="dark-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is(input,textarea)::placeholder{color:rgba(16,36,62,.72)!important;opacity:1}
+html[data-contrast-mode] :is(.sky-modal-glass,.lg-chat-drawer) :focus-visible{outline:2px solid rgba(184,161,255,.95);outline-offset:2px}
 /* Inner groups/sub-cards + Ask AI composer/input glass */
 html[data-contrast-mode="light-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is([role="group"],.liquid-glass-sub){background:linear-gradient(135deg,rgba(255,255,255,.15),rgba(255,255,255,.04))!important;border:1px solid rgba(255,255,255,.28)!important}
 html[data-contrast-mode="dark-text"] :is(.sky-modal-glass,.lg-chat-drawer) :is([role="group"],.liquid-glass-sub){background:linear-gradient(135deg,rgba(255,255,255,.52),rgba(255,255,255,.26))!important;border:1px solid rgba(255,255,255,.68)!important}
@@ -1761,3 +1780,38 @@ html[data-contrast-mode="light-text"] :is(.bg-\[\#C8F560\],.dark\:bg-\[\#C8F560\
 /* Ask AI pill morning: dark ink/icon/dot over bright sky */
 html[data-contrast-mode="dark-text"] .lg-ask-ai-pill{color:#10243e!important;text-shadow:none!important}
 html[data-contrast-mode="dark-text"] .lg-ask-ai-pill :is(svg,span){color:#10243e!important}
+
+/* Dim only the 3D interface where it overlays bright sky and reflections. */
+html[data-sky-scene][data-contrast-mode] .sky3d-fullbleed .sky-header-search,
+.sky3d-readout {
+  background: rgba(15, 23, 42, .52) !important;
+  color: white !important;
+}
+
+.sky3d-readout :is(.sky3d-muted, button[aria-pressed="false"]) {
+  color: #f1f5f9;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .76);
+}
+
+.sky3d-readout {
+  border: 1px solid rgba(255, 255, 255, .22);
+}
+
+html[data-contrast-mode] .sky3d-fullbleed .sky-header-search .liquid-glass-search {
+  background: transparent !important;
+  border-color: rgba(255, 255, 255, .28) !important;
+}
+
+html[data-contrast-mode] .sky3d-fullbleed .sky-header-search input {
+  color: white !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .76);
+}
+
+html[data-contrast-mode] .sky3d-fullbleed .sky-header-search input::placeholder {
+  color: rgba(255, 255, 255, .93) !important;
+  opacity: 1;
+}
+
+.sky3d-fullbleed .sky-header-search .sky-search-layer :is(.sky-nav-ink, .sky-nav-muted) {
+  color: rgba(255, 255, 255, .93);
+}

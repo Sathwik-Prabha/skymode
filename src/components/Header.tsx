@@ -139,7 +139,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Pill 2: Center Floating Search Bar */}
-          <div className="hidden md:flex flex-1 min-w-[180px] max-w-[420px] lg-nav-pill rounded-full h-11 lg:h-12 items-center px-3">
+          <div className="sky-header-search hidden md:flex flex-1 min-w-[180px] max-w-[420px] lg-nav-pill rounded-full h-11 lg:h-12 items-center px-3">
             <LocationSearch
               onSelect={(loc) => {
                 onSelectLocation(loc);
@@ -265,7 +265,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Mobile Expandable Search Sheet */}
         {mobileSearchOpen && (
-          <div className="md:hidden mt-2 mx-4 pointer-events-auto rounded-2xl border border-white/50 dark:border-white/15 sky-modal-glass p-3 shadow-xl">
+          <div className="sky-header-search md:hidden mt-2 mx-4 pointer-events-auto rounded-2xl border border-white/50 dark:border-white/15 sky-modal-glass p-3 shadow-xl">
             <LocationSearch
               onSelect={(loc) => {
                 onSelectLocation(loc);

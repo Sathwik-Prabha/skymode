@@ -215,6 +215,28 @@ test('parseSafeMarkdownBlocks extracts paragraphs, lists, and bold inline runs c
   assert.equal(blocks[2].type, 'paragraph');
 });
 
+test('assistant Markdown links preserve safe destinations in paragraphs and lists', () => {
+  const blocks = parseSafeMarkdownBlocks('See **[NWS](https://weather.gov/alerts)** and [Map](<http://example.org/a_(b)> "Open map").\n\n- [Details](https://example.org/notice(test))');
+  assert.deepEqual(blocks, [
+    { type: 'paragraph', runs: [
+      { text: 'See ', bold: false },
+      { text: 'NWS', bold: true, href: 'https://weather.gov/alerts' },
+      { text: ' and ', bold: false },
+      { text: 'Map', bold: false, href: 'http://example.org/a_(b)' },
+      { text: '.', bold: false },
+    ] },
+    { type: 'list', items: [[{ text: 'Details', bold: false, href: 'https://example.org/notice(test)' }]] },
+  ]);
+});
+
+test('unsafe or invalid Markdown destinations render only non-clickable labels', () => {
+  for (const destination of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,test', 'file:///tmp/report', '//example.org/path', 'https://[bad']) {
+    assert.deepEqual(parseSafeMarkdownBlocks(`[Source](${destination})`), [
+      { type: 'paragraph', runs: [{ text: 'Source', bold: false }] },
+    ]);
+  }
+});
+
 const alertContext = (status?: Parameters<typeof buildWeatherContextSummary>[1], bundle: WeatherBundle | null = MOCK_BUNDLE) =>
   buildWeatherContextSummary(bundle, status, [], {
     tempUnit: 'C', windUnit: 'kmh', pressureUnit: 'hPa', distanceUnit: 'km', aqiScale: 'us',

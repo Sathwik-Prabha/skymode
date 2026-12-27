@@ -89,9 +89,11 @@ export async function fetchWeatherAndAqi(
   location: GeoLocation,
   options?: { forceRefresh?: boolean; signal?: AbortSignal; onAirQuality?: (data: AirQualityData) => void }
 ): Promise<WeatherBundle> {
+  options?.signal?.throwIfAborted();
   const cached = readCachedWeather(location);
   if (!options?.forceRefresh && cached && Date.now() - cached.fetchedAt < FRESH_TTL_MS) {
-    return cached;
+    // Routine reuse within the freshness window is not an outage fallback.
+    return { ...cached, fromCache: globalThis.navigator?.onLine === false };
   }
 
   const forecastParams = new URLSearchParams({

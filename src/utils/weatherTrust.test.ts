@@ -77,6 +77,36 @@ test('online upstream failure surfaces stale time and absence of cache is an err
   await assert.rejects(fetchWeatherAndAqi({ ...loc, latitude: 43.1 }), /503/);
 });
 
+test('fresh persisted forecast on a normal reload has no stale banner, but offline reuse does', async t => {
+  const city = { ...loc, latitude: 41.7 };
+  const saved = normalizeOpenMeteoWeather(forecast, null, city, Date.now() - 60_000);
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: () => JSON.stringify(saved) },
+  });
+  t.after(() => {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+  const request = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('Fresh cache should not request an update');
+  });
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const connection = { onLine: true };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: connection });
+  t.after(() => {
+    if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
+    else Reflect.deleteProperty(globalThis, 'navigator');
+  });
+  const reloaded = await fetchWeatherAndAqi(city);
+  assert.equal(reloaded.fetchedAt, saved.fetchedAt);
+  assert.equal(cachedForecastMessage(reloaded), null);
+  connection.onLine = false;
+  assert.match(cachedForecastMessage(await fetchWeatherAndAqi(city)) ?? '', /Stale \/ Cached forecast/);
+  assert.equal(request.mock.callCount(), 0);
+});
+
 test('archive pins ERA5, reports actual coverage and exposes HTTP 429 as unavailable', async t => {
   const time = Array.from({ length: 5 }, (_, i) => '2008-12-' + (20 + i));
   const raw = { daily: { time, temperature_2m_mean: time.map(() => 20) } };

@@ -272,6 +272,7 @@ export const SavedCities: React.FC<SavedCitiesProps> = ({
             placeholder="Add a city to favorites..."
             label="Add a city to favorites"
             compact
+            wideDropdown
           />
         </div>
       </div>
