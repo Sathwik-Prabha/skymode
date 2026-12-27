@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AlertFeedStatus, GeoLocation, WeatherBundle } from '../types/weather.ts';
+import { fetchWeatherAlerts } from '../services/alerts';
 import {
   buildStarterPrompts,
   buildWeatherContextSummary,
@@ -121,7 +122,7 @@ const MOCK_ALERTS: AlertFeedStatus = {
       areaDesc: 'New York County',
       senderName: 'NWS New York NY',
       effective: '2026-11-25T12:00:00-05:00',
-      expires: '2026-11-25T19:00:00-05:00',
+      expires: null,
       source: 'nws',
     },
   ],
@@ -212,4 +213,47 @@ test('parseSafeMarkdownBlocks extracts paragraphs, lists, and bold inline runs c
     { text: 'waterproof jacket', bold: true },
   ]);
   assert.equal(blocks[2].type, 'paragraph');
+});
+
+const alertContext = (status?: Parameters<typeof buildWeatherContextSummary>[1], bundle: WeatherBundle | null = MOCK_BUNDLE) =>
+  buildWeatherContextSummary(bundle, status, [], {
+    tempUnit: 'C', windUnit: 'kmh', pressureUnit: 'hPa', distanceUnit: 'km', aqiScale: 'us',
+  });
+
+test('unsupported official warning coverage stays explicit with empty, missing, or model-only alerts', () => {
+  const advisory = { ...MOCK_ALERTS.alerts[0], source: 'open-meteo-derived' as const };
+  for (const alerts of [[], undefined, [advisory]]) {
+    const context = alertContext({ officialFeedStatus: 'unsupported-region', alerts });
+    assert.match(context, /Unavailable in SKYMODE for this region/);
+    assert.match(context, /Check the local weather authority/);
+    assert.doesNotMatch(context, /None active|official feed checked/i);
+  }
+  assert.match(alertContext({ officialFeedStatus: 'unsupported-region', alerts: [advisory] }), /Open-Meteo forecast advisory/);
+});
+
+test('official feed errors, missing status and missing results fail safe', () => {
+  for (const status of [{ officialFeedStatus: 'error' as const, alerts: [] }, null, undefined, { alerts: [] }, { officialFeedStatus: 'live' } as const]) {
+    const context = alertContext(status);
+    assert.match(context, /Official weather warnings: Status unavailable/);
+    assert.doesNotMatch(context, /None active|official feed checked/i);
+  }
+  assert.match(alertContext(MOCK_ALERTS, null), /Official weather warnings: Status unavailable/);
+});
+
+test('a malformed official feed response is unavailable even on HTTP 200', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'Upstream unavailable' }));
+  const status = await fetchWeatherAlerts({ ...MOCK_LOC, countryCode: 'US' }, MOCK_BUNDLE, { forceRefresh: true });
+  assert.equal(status.officialFeedStatus, 'error');
+  assert.doesNotMatch(alertContext(status), /None active/i);
+});
+
+test('only a checked feed can report none active and model advisories stay separate', () => {
+  const advisory = { ...MOCK_ALERTS.alerts[0], source: 'open-meteo-derived' as const };
+  for (const alerts of [[], [advisory]]) {
+    assert.match(alertContext({ ...MOCK_ALERTS, alerts }), /None active \(official feed checked\)/);
+  }
+  const active = alertContext(MOCK_ALERTS);
+  assert.match(active, /Official feed checked. Active alerts are listed below/);
+  assert.match(active, /Official NOAA\/NWS.*Wind Advisory/);
+  assert.doesNotMatch(active, /None active/i);
 });

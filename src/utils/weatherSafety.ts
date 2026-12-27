@@ -5,7 +5,7 @@ export function officialWarningUrl(alert: WeatherAlert): string {
   return alert.id.startsWith('https://api.weather.gov/alerts/') ? alert.id : 'https://www.weather.gov/';
 }
 
-export function getWeatherSafety(bundle: WeatherBundle, status: AlertFeedStatus | null, now = Date.now()) {
+export function getWeatherSafety(bundle: WeatherBundle, status: Partial<Pick<AlertFeedStatus, 'alerts'>> | null | undefined, now = Date.now()) {
   const warnings = (status?.alerts ?? []).filter(alert => {
     if (alert.source !== 'nws') return false;
     const end = Date.parse(alert.ends ?? '');

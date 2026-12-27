@@ -99,6 +99,8 @@ test('short follow-ups keep dashboard data separate and every lookup gets a matc
     assert.deepEqual(first.contents.at(-1), { role: 'user', parts: [{ text: 'tomorrow' }] });
     assert.equal(first.contents[0].parts[0].text, 'Rain in Tokyo');
     assert.ok(first.systemInstruction.parts[0].text.includes(weatherContext));
+    assert.match(first.systemInstruction.parts[0].text, /official feed was checked and reported none for the city being discussed/);
+    assert.match(first.systemInstruction.parts[0].text, /direct the user to the local weather authority/);
     const parts = requests.at(-1).contents.at(-1).parts;
     assert.deepEqual(parts.map((p: any) => p.functionResponse.id), ['A', 'B', 'C', 'D']);
     assert.match(parts[3].functionResponse.response.error, /Too many simultaneous lookups/);

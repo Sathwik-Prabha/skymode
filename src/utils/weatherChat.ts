@@ -103,11 +103,12 @@ export function sanitizeChatHistory(raw: unknown): SanitizedChatTurn[] {
  */
 export function buildWeatherContextSummary(
   bundle: WeatherBundle | null,
-  alertStatus: AlertFeedStatus | null,
+  alertStatus: Partial<Pick<AlertFeedStatus, 'officialFeedStatus' | 'alerts'>> | null | undefined,
   favorites: GeoLocation[],
   prefs: Pick<UserPreferences, 'tempUnit' | 'windUnit' | 'pressureUnit' | 'distanceUnit' | 'aqiScale'>
 ): string {
   const lines: string[] = [];
+  const unavailable = 'Official weather warnings: Status unavailable. Do not claim none are active. Check the local weather authority.';
 
   lines.push(
     `User unit preferences: Temperature=${prefs.tempUnit === 'F' ? '°F' : '°C'}, Wind=${prefs.windUnit}, Pressure=${prefs.pressureUnit}, Visibility=${prefs.distanceUnit}, AQI scale=${prefs.aqiScale.toUpperCase()}.`
@@ -123,11 +124,22 @@ export function buildWeatherContextSummary(
   }
 
   if (!bundle) {
+    lines.unshift(unavailable);
     lines.push('Current dashboard location: Loading live forecast data.');
     return lines.join('\n').slice(0, MAX_WEATHER_CONTEXT_CHARS);
   }
 
   const safety = getWeatherSafety(bundle, alertStatus);
+  const alerts = alertStatus?.alerts;
+  if (alertStatus?.officialFeedStatus === 'unsupported-region') {
+    lines.unshift('Official weather warnings: Unavailable in SKYMODE for this region. Do not claim none are active. Check the local weather authority.');
+  } else if (alertStatus?.officialFeedStatus === 'live' && Array.isArray(alerts)) {
+    lines.unshift(safety.warnings.length
+      ? 'Official weather warnings: Official feed checked. Active alerts are listed below.'
+      : 'Official weather warnings: None active (official feed checked).');
+  } else {
+    lines.unshift(unavailable);
+  }
   if (safety.reasons.length) {
     lines.unshift(`Outdoor safety constraints: ${safety.reasons.join('; ')}. ${safety.guidance} Never recommend a safe or ideal outdoor window while these apply.`);
     for (const warning of safety.warnings) lines.push(`Official warning: ${warning.event} — ${officialWarningUrl(warning)}`);
@@ -159,19 +171,11 @@ export function buildWeatherContextSummary(
     );
   }
 
-  // Active weather alerts & advisories
-  const alerts = alertStatus?.alerts ?? [];
-  if (alerts.length > 0) {
-    lines.push(`Active weather alerts & advisories (${alerts.length}):`);
-    for (const alert of alerts.slice(0, 6)) {
-      const src = alert.source === 'nws' ? 'Official NOAA/NWS' : 'Open-Meteo forecast advisory';
-      lines.push(
-        `- [${alert.severity.toUpperCase()} | ${src}] ${alert.event}: ${alert.headline}${alert.windowLabel ? ` (${alert.windowLabel})` : ''}${alert.expires ? ` (Expires: ${alert.expires})` : ''}. ${alert.description.slice(0, 260)}${alert.instruction ? ` Guidance: ${alert.instruction.slice(0, 180)}` : ''}`
-      );
-    }
-  } else {
+  const advisories = (alerts ?? []).filter(alert => alert.source === 'open-meteo-derived');
+  for (const alert of [...safety.warnings, ...advisories].slice(0, 6)) {
+    const source = alert.source === 'nws' ? 'Official NOAA/NWS' : 'Open-Meteo forecast advisory';
     lines.push(
-      `Active weather alerts: None active (${alertStatus?.note ?? 'NOAA/NWS & Open-Meteo monitor clear'}).`
+      `- [${alert.severity.toUpperCase()} | ${source}] ${alert.event}: ${alert.headline}${alert.windowLabel ? ` (${alert.windowLabel})` : ''}${alert.expires ? ` (Expires: ${alert.expires})` : ''}. ${alert.description.slice(0, 260)}${alert.instruction ? ` Guidance: ${alert.instruction.slice(0, 180)}` : ''}`
     );
   }
 
@@ -215,6 +219,7 @@ export function buildWeatherSystemInstruction(weatherContext: string): string {
     '- Answer questions about current weather, hourly/7-day forecasts, severe weather alerts, air quality, UV safety, clothing/layering, travel timing, and outdoor planning.',
     '- Ground your answers strictly in the live SKYMODE telemetry provided below whenever the user asks about the active city. Always match the user\'s preferred temperature, wind, pressure, visibility, and AQI units.',
     '- When explaining weather alerts or advisories, clearly distinguish between official government warnings (NOAA/NWS) and model-derived forecast advisories (Open-Meteo), summarize timing and severity, and give clear, actionable safety precautions.',
+    '- Only report no active official alerts when the official feed was checked and reported none for the city being discussed. If official status is unsupported, unavailable, or missing, say you cannot verify active official warnings and direct the user to the local weather authority.',
     '- Never invent live measurements for cities or dates not present in the telemetry. If the user asks about a different city not in the live snapshot, explain that you can give general meteorological guidance or they can switch to that city in SKYMODE for live readings.',
     '- Keep responses focused, well-structured, and scannable (short paragraphs or brief bullet points, typically under 180 words unless the user asks for a detailed breakdown).',
     safeContext ? `\nLIVE SKYMODE TELEMETRY SNAPSHOT:\n${safeContext}` : '',

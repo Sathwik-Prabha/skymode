@@ -73,6 +73,9 @@ export async function fetchWeatherAlerts(
     }
 
     const json = (await res.json()) as unknown;
+    if (!json || typeof json !== 'object' || !('features' in json) || !Array.isArray(json.features)) {
+      throw new Error('NWS alert endpoint did not return an alerts collection.');
+    }
     const officialAlerts = normalizeNwsAlerts(json, now);
     nwsMemoryCache.set(cacheKey, { fetchedAt: now, alerts: officialAlerts });
 
