@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2, MapPin, Navigation, Search, X, Clock, AlertCircle } from 'lucide-react';
 import type { GeoLocation } from '../types/weather';
 import { createSearchController, idleSuggestions, searchError, type SearchState } from '../services/locationSearch';
@@ -16,6 +17,9 @@ interface LocationSearchProps {
   frameless?: boolean;
   wideDropdown?: boolean;
 }
+
+const TAB_STOPS = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]';
+const isTabStop = (element: HTMLElement) => element.tabIndex >= 0 && element.getClientRects().length > 0;
 
 export const LocationSearch: React.FC<LocationSearchProps> = ({
   onSelect,
@@ -44,6 +48,8 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties | null>(null);
   const listboxId = useId();
   const inputId = useId();
 
@@ -53,17 +59,77 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
     }
   }, [autoFocus]);
 
-  // Close on outside click
+  useLayoutEffect(() => {
+    const anchor = containerRef.current;
+    if (!isOpen || !anchor) return;
+
+    const viewport = window.visualViewport;
+    const gap = 8;
+    let frame = 0;
+    const position = () => {
+      frame = 0;
+      const rect = anchor.getBoundingClientRect();
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportWidth = viewport?.width ?? document.documentElement.clientWidth;
+      const viewportHeight = viewport?.height ?? document.documentElement.clientHeight;
+      const viewportBottom = viewportTop + viewportHeight;
+      if (!rect.width || rect.bottom <= viewportTop || rect.top >= viewportBottom) {
+        setDropdownStyle(null);
+        return;
+      }
+      const maxWidth = Math.max(0, viewportWidth - gap * 2);
+      const wideWidth = Math.min(380, viewportWidth - 32);
+      const width = Math.min(Math.max(rect.width, wideDropdown ? wideWidth : 0), maxWidth);
+      const left = Math.max(viewportLeft + gap, Math.min(rect.right - width, viewportLeft + viewportWidth - width - gap));
+      const below = viewportBottom - rect.bottom - gap * 2;
+      const above = rect.top - viewportTop - gap * 2;
+      const openAbove = below < 180 && above > below;
+      setDropdownStyle({
+        left,
+        width,
+        maxHeight: Math.max(0, Math.min(416, viewportHeight * .62, openAbove ? above : below)),
+        ...(openAbove
+          ? { bottom: document.documentElement.clientHeight - rect.top + gap }
+          : { top: rect.bottom + gap }),
+      });
+    };
+    const schedule = (event?: Event) => {
+      if (event?.target instanceof Node && dropdownRef.current?.contains(event.target)) return;
+      if (!frame) frame = window.requestAnimationFrame(position);
+    };
+
+    position();
+    const resize = new ResizeObserver(() => schedule());
+    resize.observe(anchor);
+    window.addEventListener('scroll', schedule, true);
+    window.addEventListener('resize', schedule);
+    document.fonts.addEventListener('loadingdone', schedule);
+    viewport?.addEventListener('scroll', schedule);
+    viewport?.addEventListener('resize', schedule);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      resize.disconnect();
+      window.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('resize', schedule);
+      document.fonts.removeEventListener('loadingdone', schedule);
+      viewport?.removeEventListener('scroll', schedule);
+      viewport?.removeEventListener('resize', schedule);
+    };
+  }, [isOpen, wideDropdown]);
+
+  // Both the field and the portaled popup count as inside the search.
   useEffect(() => {
-    const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+    if (!isOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.target instanceof Node && !containerRef.current?.contains(e.target) && !dropdownRef.current?.contains(e.target)) {
         search.cancel();
         setIsOpen(false);
       }
     };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
-  }, [search]);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [isOpen, search]);
 
   const showingRecent = status === 'idle';
   const { items: visibleItems, popularCount } = showingRecent
@@ -121,8 +187,40 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
     }
   };
 
+  const handlePortalKeys = (e: React.KeyboardEvent) => {
+    if (!isOpen) return;
+    const anchor = containerRef.current;
+    const dropdown = dropdownRef.current;
+    if (!anchor || !dropdown) return;
+    if (e.key === 'Escape' && e.target instanceof Node && dropdown.contains(e.target)) {
+      e.preventDefault();
+      inputRef.current?.focus({ preventScroll: true });
+      search.cancel();
+      setIsOpen(false);
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const fieldStops = Array.from(anchor.querySelectorAll<HTMLElement>(TAB_STOPS)).filter(isTabStop);
+    const menuStops = Array.from(dropdown.querySelectorAll<HTMLElement>(TAB_STOPS)).filter(isTabStop);
+    const lastFieldStop = fieldStops.at(-1);
+    if (!lastFieldStop || !menuStops.length) return;
+
+    if (!e.shiftKey && e.target === lastFieldStop) {
+      e.preventDefault();
+      menuStops[0].focus();
+    } else if (e.shiftKey && e.target === menuStops[0]) {
+      e.preventDefault();
+      lastFieldStop.focus();
+    } else if (!e.shiftKey && e.target === menuStops.at(-1)) {
+      // Resume normal document navigation where the popup used to sit in the DOM.
+      lastFieldStop.focus({ preventScroll: true });
+      search.cancel();
+      setIsOpen(false);
+    }
+  };
+
   return (
-    <div ref={containerRef} className="relative sky-search-layer isolate w-full">
+    <div ref={containerRef} onKeyDown={handlePortalKeys} className="relative sky-search-layer isolate w-full">
       <label htmlFor={inputId} className="sr-only">
         {label}
       </label>
@@ -201,12 +299,14 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
         )}
       </div>
 
-      {isOpen && (
+      {isOpen && dropdownStyle && createPortal(
         <div
+          ref={dropdownRef}
           id={listboxId}
           role="listbox"
           aria-label="Location suggestions"
-          className={`sky-search-dropdown absolute right-0 top-[calc(100%+8px)] z-[100] w-full rounded-[24px] max-h-[min(62dvh,26rem)] overflow-y-auto overscroll-contain p-1.5 ${wideDropdown ? 'sky-search-dropdown-wide' : ''}`}
+          style={dropdownStyle}
+          className="sky-search-dropdown fixed z-[100] rounded-[24px] overflow-y-auto overscroll-contain p-1.5"
         >
           {onUseCurrentLocation && (
             <button
@@ -322,7 +422,8 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
               ))}
             </div>
           )}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

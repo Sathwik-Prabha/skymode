@@ -582,7 +582,7 @@ export const CityCompare: React.FC<CityCompareProps> = ({
 
       {/* City Cards */}
       <div
-        className={`relative z-10 grid grid-cols-1 gap-5 ${
+        className={`grid grid-cols-1 gap-5 ${
           cities.length === 3 ? 'md:grid-cols-2 xl:grid-cols-3' : 'md:grid-cols-2'
         }`}
       >
