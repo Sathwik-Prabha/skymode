@@ -90,7 +90,11 @@ test('short follow-ups keep dashboard data separate and every lookup gets a matc
     ['°C', 'mph', 'celsius', 'mph'], ['°F', 'kmh', 'fahrenheit', 'kmh'],
     ['°C', 'kmh', 'celsius', 'kmh'],
   ]) {
-    const weatherContext = 'Dashboard: Sydney ' + temperature + ' ' + wind;
+    const weatherContext = [
+      `User unit preferences: Temperature=${temperature}, Wind=${wind}, Pressure=hPa.`,
+      'Dashboard: Sydney',
+      '- [SEVERE | Official NOAA/NWS] High Wind Watch. Bulletin excerpt (original units): "Winds 25 to 35 mph with gusts up to 60 mph."',
+    ].join('\n');
     const res = await send(JSON.stringify({
       message: 'tomorrow', weatherContext, history: [{ role: 'model', text: 'Rain in Tokyo' }],
     }));
@@ -98,7 +102,10 @@ test('short follow-ups keep dashboard data separate and every lookup gets a matc
     const first = requests.at(-2);
     assert.deepEqual(first.contents.at(-1), { role: 'user', parts: [{ text: 'tomorrow' }] });
     assert.equal(first.contents[0].parts[0].text, 'Rain in Tokyo');
-    assert.ok(first.systemInstruction.parts[0].text.includes(weatherContext));
+    const instruction = first.systemInstruction.parts[0].text;
+    assert.ok(instruction.includes(JSON.stringify(weatherContext)));
+    assert.match(instruction, /original numbers and units exactly as written in the bulletin/);
+    assert.match(instruction, /Never convert, relabel, or add equivalents/);
     assert.match(first.systemInstruction.parts[0].text, /official feed was checked and reported none for the city being discussed/);
     assert.match(first.systemInstruction.parts[0].text, /direct the user to the local weather authority/);
     const parts = requests.at(-1).contents.at(-1).parts;

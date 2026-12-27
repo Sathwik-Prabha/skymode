@@ -97,6 +97,16 @@ export function sanitizeChatHistory(raw: unknown): SanitizedChatTurn[] {
   return normalized;
 }
 
+// Keep bulletin excerpts whole so a cutoff cannot separate a wind value from its unit.
+function officialBulletinExcerpt(description: string): string {
+  const text = description.trim();
+  const what = /(?:^|\r?\n)\s*\*\s*WHAT(?:\.{3}|…|:)\s*([\s\S]+?)(?=\r?\n\s*\*|$)/i.exec(text)?.[1].trim();
+  const excerpt = what ?? text;
+  if (excerpt.length <= 420) return excerpt;
+  const sentenceEnd = excerpt.search(/[.!?](?=\s|$)/);
+  return sentenceEnd >= 0 && sentenceEnd < 420 ? excerpt.slice(0, sentenceEnd + 1) : '';
+}
+
 /**
  * Serializes live SKYMODE weather telemetry, alerts, and saved locations into a compact
  * context string for grounding Gemini responses in real current conditions.
@@ -173,9 +183,12 @@ export function buildWeatherContextSummary(
 
   const advisories = (alerts ?? []).filter(alert => alert.source === 'open-meteo-derived');
   for (const alert of [...safety.warnings, ...advisories].slice(0, 6)) {
-    const source = alert.source === 'nws' ? 'Official NOAA/NWS' : 'Open-Meteo forecast advisory';
+    const official = alert.source === 'nws';
+    const source = official ? 'Official NOAA/NWS' : 'Open-Meteo forecast advisory';
+    const excerpt = official ? officialBulletinExcerpt(alert.description) : alert.description.slice(0, 260);
+    const detail = excerpt && (official ? ` Bulletin excerpt (original units): ${JSON.stringify(excerpt)}` : ` ${excerpt}`);
     lines.push(
-      `- [${alert.severity.toUpperCase()} | ${source}] ${alert.event}: ${alert.headline}${alert.windowLabel ? ` (${alert.windowLabel})` : ''}${alert.expires ? ` (Expires: ${alert.expires})` : ''}. ${alert.description.slice(0, 260)}${alert.instruction ? ` Guidance: ${alert.instruction.slice(0, 180)}` : ''}`
+      `- [${alert.severity.toUpperCase()} | ${source}] ${alert.event}: ${alert.headline}${alert.windowLabel ? ` (${alert.windowLabel})` : ''}${alert.expires ? ` (Expires: ${alert.expires})` : ''}.${detail}${alert.instruction ? ` Guidance: ${alert.instruction.slice(0, 180)}` : ''}`
     );
   }
 
@@ -217,7 +230,8 @@ export function buildWeatherSystemInstruction(weatherContext: string): string {
     'You are SKYMODE Weather Assistant, a concise, accurate, and practical meteorology and weather-safety advisor.',
     'Role & guidelines:',
     '- Answer questions about current weather, hourly/7-day forecasts, severe weather alerts, air quality, UV safety, clothing/layering, travel timing, and outdoor planning.',
-    '- Ground your answers strictly in the live SKYMODE telemetry provided below whenever the user asks about the active city. Always match the user\'s preferred temperature, wind, pressure, visibility, and AQI units.',
+    '- Ground answers about the active city in the supplied SKYMODE telemetry. Match the user\'s preferred units for model readings and forecasts.',
+    '- For official alerts, quote wind speeds, ranges, and gusts with their original numbers and units exactly as written in the bulletin. Never convert, relabel, or add equivalents, even when user preferences differ. If a value or its unit is missing or unclear, omit the numeric wind detail and refer to the official bulletin.',
     '- When explaining weather alerts or advisories, clearly distinguish between official government warnings (NOAA/NWS) and model-derived forecast advisories (Open-Meteo), summarize timing and severity, and give clear, actionable safety precautions.',
     '- Only report no active official alerts when the official feed was checked and reported none for the city being discussed. If official status is unsupported, unavailable, or missing, say you cannot verify active official warnings and direct the user to the local weather authority.',
     '- Never invent live measurements for cities or dates not present in the telemetry. If the user asks about a different city not in the live snapshot, explain that you can give general meteorological guidance or they can switch to that city in SKYMODE for live readings.',

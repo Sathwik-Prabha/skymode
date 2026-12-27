@@ -220,6 +220,31 @@ const alertContext = (status?: Parameters<typeof buildWeatherContextSummary>[1],
     tempUnit: 'C', windUnit: 'kmh', pressureUnit: 'hPa', distanceUnit: 'km', aqiScale: 'us',
   });
 
+test('official bulletin wind keeps its original range and gust units with metric preferences', () => {
+  const bulletin = 'Northeast winds 20 to 35 mph with gusts up to 60 mph possible.';
+  const context = alertContext({
+    ...MOCK_ALERTS,
+    alerts: [{
+      ...MOCK_ALERTS.alerts[0],
+      description: `${'Background information. '.repeat(30)}\n\n* WHAT...${bulletin}\n\n* WHERE...Coastal areas.`,
+    }],
+  });
+  assert.match(context, /Wind=kmh/);
+  assert.ok(context.includes(`Bulletin excerpt (original units): ${JSON.stringify(bulletin)}`));
+  assert.doesNotMatch(context, /20 to 35 km\/h|60 km\/h/);
+  const instruction = buildWeatherSystemInstruction(context);
+  assert.match(instruction, /original numbers and units exactly as written in the bulletin/);
+  assert.match(instruction, /Never convert, relabel, or add equivalents/);
+  assert.match(instruction, /If a value or its unit is missing or unclear, omit the numeric wind detail/);
+});
+
+test('an oversized excerpt drops an incomplete wind statement instead of clipping the unit', () => {
+  const description = '* WHAT...Winds up to 60 ' + ' abc'.repeat(120) + ' mph possible.';
+  const context = alertContext({ ...MOCK_ALERTS, alerts: [{ ...MOCK_ALERTS.alerts[0], description }] });
+  assert.match(context, /Wind Advisory/);
+  assert.doesNotMatch(context, /Winds up to 60|Bulletin excerpt/);
+});
+
 test('unsupported official warning coverage stays explicit with empty, missing, or model-only alerts', () => {
   const advisory = { ...MOCK_ALERTS.alerts[0], source: 'open-meteo-derived' as const };
   for (const alerts of [[], undefined, [advisory]]) {
