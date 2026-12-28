@@ -1,7 +1,7 @@
 // SKYMODE Weather AI backend - Cloudflare Worker (free tier)
 // GEMINI_API_KEY is required for chat only.
 import {
-  locationSubtitle, matchesQualifier, matchTier, normalizeQuery, parseCoordinates, searchable, searchPhotonFallback, searchPlaceProviders,
+  locationSubtitle, matchesQualifier, matchTier, normalizeQuery, parseCoordinates, searchable, searchPlaceFallback, searchPlaceProviders,
 } from '../src/utils/geocoding.ts';
 import { reconcileCurrentLightDrizzle } from '../src/utils/currentCondition.ts';
 
@@ -180,16 +180,19 @@ async function rankedGeocoding(query, deadline) {
   if (cached) return cached;
 
   let partial = false;
+  let primaryResponded = false;
+  let primaryFailed = false;
   const fetchOptions = { headers: { 'User-Agent': GEOCODE_USER_AGENT, Accept: 'application/json' } };
   const lookupDeadline = Math.min(deadline, Date.now() + 4500);
-  let ranked = await searchPlaceProviders(query, async url => {
+  const primaryDeadline = Math.min(lookupDeadline, Date.now() + 2500);
+  const rankedPrimary = await searchPlaceProviders(query, async url => {
     const photon = new URL(url).hostname === 'photon.komoot.io';
     try {
-      let response = await fetchJsonWithBudget(url, fetchOptions, 4500, lookupDeadline);
-      if (photon && [502, 503, 504].includes(response.status) && lookupDeadline - Date.now() >= 1000) {
+      let response = await fetchJsonWithBudget(url, fetchOptions, 2500, primaryDeadline);
+      if (photon && [502, 503, 504].includes(response.status) && primaryDeadline - Date.now() >= 1000) {
         // Retry the same search once for a transient server error. Honor rate limits.
         await new Promise(resolve => setTimeout(resolve, 250));
-        response = await fetchJsonWithBudget(url, fetchOptions, 4500, lookupDeadline);
+        response = await fetchJsonWithBudget(url, fetchOptions, 2500, primaryDeadline);
       }
       if (!response.ok || (photon && !Array.isArray(response.data?.features)) ||
           (!photon && (!response.data || typeof response.data !== 'object' ||
@@ -197,23 +200,30 @@ async function rankedGeocoding(query, deadline) {
             (response.data.results !== undefined && !Array.isArray(response.data.results))))) {
         throw new Error('Geocoding upstream failed');
       }
+      primaryResponded = true;
       return response.data;
     } catch (error) {
       partial = true;
       throw error;
     }
+  }).catch(error => {
+    if (!primaryResponded) throw error;
+    primaryFailed = true;
+    return [];
   });
+  let ranked = rankedPrimary;
   if (!ranked.length && lookupDeadline - Date.now() >= 300) {
     try {
-      ranked = await searchPhotonFallback(query, async url => {
+      ranked = await searchPlaceFallback(query, async url => {
         const response = await fetchJsonWithBudget(url, fetchOptions, 1000, lookupDeadline);
-        if (!response.ok) throw new Error('Photon fallback unavailable');
+        if (!response.ok) throw new Error('Geocoding fallback unavailable');
         return response.data;
       });
     } catch {
       partial = true;
     }
   }
+  if (!ranked.length && primaryFailed) throw new Error('Place lookup service unavailable');
   const result = { ranked, partial };
   cacheSet(cacheKey, result, partial ? PARTIAL_GEO_TTL_MS : GEO_TTL_MS);
   return result;

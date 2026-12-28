@@ -274,23 +274,36 @@ export function transliterationVariants(query: string): string[] {
     name.slice(0, hit.index) + equivalent[hit[0]] + name.slice(hit.index + hit[0].length)
   );
   const ending = name.endsWith('a') ? name.slice(0, -1) : /[b-df-hj-np-tv-z]$/.test(name) ? name + 'a' : '';
-  return [...new Set([alternates[0], ending, ...alternates.slice(1)])]
+  // Some Romanizations insert a short vowel after a medial “ay”.
+  const vowel = name.replace(/ai(?=[b-df-hj-np-tv-z])/, 'ayu');
+  return [...new Set([alternates[0], vowel, ending, ...alternates.slice(1)])]
     .filter(value => value && value !== name)
     .slice(0, 2)
     .map(value => normalizeQuery([value, ...qualifiers].join(', ')));
 }
 
-export async function searchPhotonFallback(
+export async function searchPlaceFallback(
   query: string,
   fetchJson: (url: string) => Promise<unknown>,
 ): Promise<GeoLocation[]> {
-  for (const spelling of [query, ...transliterationVariants(query)]) {
+  const photon = (spelling: string) => {
     const url = new URL('https://photon.komoot.io/api/');
     url.search = new URLSearchParams({ q: spelling, limit: '8', lang: 'en' }).toString();
-    const ranked = rankAndDedupeLocations(photonLocations(await fetchJson(url.href)), spelling);
-    if (ranked.length) return ranked;
+    return fetchJson(url.href).then(photonLocations);
+  };
+  const direct = await photon(query).catch(() => null);
+  if (direct?.length) return rankAndDedupeLocations(direct, query);
+
+  const variants = transliterationVariants(query);
+  const results = await Promise.allSettled(variants.flatMap(spelling => [
+    fetchJson(geocodingUrls(spelling).openMeteo).then(openMeteoLocations),
+    ...(direct ? [photon(spelling)] : []),
+  ]));
+  const ranked = rankAndDedupeLocations(results.flatMap(result => result.status === 'fulfilled' ? result.value : []), query);
+  if (!ranked.length && (!direct || results.some(result => result.status === 'rejected'))) {
+    throw new Error('Place lookup fallback unavailable');
   }
-  return [];
+  return ranked;
 }
 
 export async function searchPlaceProviders(

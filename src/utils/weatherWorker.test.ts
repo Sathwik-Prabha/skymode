@@ -67,7 +67,7 @@ test('Worker supplies recent turns for historical follow-ups and keeps the scope
 });
 
 test('transliteration variants are bounded, preserve qualifiers and never require city data', () => {
-  assert.deepEqual(transliterationVariants('naidupet, India'), ['naydupet, India', 'naidupeta, India']);
+  assert.deepEqual(transliterationVariants('naidupet, India'), ['naydupet, India', 'nayudupet, India']);
   assert.deepEqual(transliterationVariants('phoola'), ['foola', 'phool']);
   assert.deepEqual(transliterationVariants('東京'), []);
   assert.ok(transliterationVariants('aythaneef').length <= 2);
@@ -92,7 +92,26 @@ test('empty primary geocoding tries unlayered Photon then bounded transliteratio
   assert.equal(results[0].name, place);
   assert.equal(results[0].latitude, 13);
   assert.equal(results[0].osmAttribution, true);
-  assert.deepEqual(calls, ['phoolat:12', 'phoolat:8', 'foolat:8']);
+  assert.deepEqual(calls, ['phoolat:12', 'phoolat:8', 'foolat:8', 'phoolata:8']);
+});
+
+test('a valid empty primary result still tries transliteration when Photon is rate limited', async t => {
+  const queried: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (raw: string) => {
+    const url = new URL(raw);
+    if (url.hostname === 'photon.komoot.io') return new Response(null, { status: 429 });
+    const name = url.searchParams.get('name') ?? '';
+    queried.push(name);
+    return Response.json({ results: name === 'nayudupet, Andhra Pradesh'
+      ? [{ name: 'Nāyudupet', admin1: 'Andhra Pradesh', feature_code: 'PPL', latitude: 13.9, longitude: 79.9 }]
+      : [] });
+  });
+  const response = await worker.fetch(new Request(origin + '/geocode?q=naidupet%2C%20Andhra%20Pradesh'), {});
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.results[0].name, 'Nāyudupet');
+  assert.equal(data.partial, true);
+  assert.deepEqual(queried, ['naidupet, Andhra Pradesh', 'naydupet, Andhra Pradesh', 'nayudupet, Andhra Pradesh']);
 });
 
 test('Gemini deadline stays active while reading the JSON response body', async t => {
@@ -193,7 +212,7 @@ test('geocoder outage, empty results and ambiguous cities are distinct', async t
     }
     if (u.hostname === 'photon.komoot.io') return Response.json({ features: [] });
     if (u.searchParams.get('name') === 'Offline') return new Response('', { status: 503 });
-    if (u.searchParams.get('name') === 'Missing') return Response.json({ results: [] });
+    if (u.searchParams.get('name') !== 'Springfield') return Response.json({ results: [] });
     return Response.json({ results: [1, 2].map(latitude => ({
       name: 'Springfield', feature_code: 'PPL', admin1: 'State ' + latitude, latitude, longitude: 1,
     })) });
