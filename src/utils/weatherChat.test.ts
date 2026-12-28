@@ -237,6 +237,21 @@ test('unsafe or invalid Markdown destinations render only non-clickable labels',
   }
 });
 
+test('bare HTTP links preserve prose punctuation and balanced URL parentheses', () => {
+  assert.deepEqual(parseSafeMarkdownBlocks('See (https://www.weather.gov/) and http://example.org/notice(test).'), [{
+    type: 'paragraph', runs: [
+      { text: 'See (', bold: false },
+      { text: 'https://www.weather.gov/', bold: false, href: 'https://www.weather.gov/' },
+      { text: ') and ', bold: false },
+      { text: 'http://example.org/notice(test)', bold: false, href: 'http://example.org/notice(test)' },
+      { text: '.', bold: false },
+    ],
+  }]);
+  assert.deepEqual(parseSafeMarkdownBlocks('javascript:alert(1) ftp://example.org'), [{
+    type: 'paragraph', runs: [{ text: 'javascript:alert(1) ftp://example.org', bold: false }],
+  }]);
+});
+
 const alertContext = (status?: Parameters<typeof buildWeatherContextSummary>[1], bundle: WeatherBundle | null = MOCK_BUNDLE) =>
   buildWeatherContextSummary(bundle, status, [], {
     tempUnit: 'C', windUnit: 'kmh', pressureUnit: 'hPa', distanceUnit: 'km', aqiScale: 'us',

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../../worker/weather-chat-worker.js';
+import { transliterationVariants } from './geocoding';
 
 const origin = 'http://localhost:3000';
 let requestId = 0;
@@ -37,6 +38,61 @@ test('Worker rejects a malformed Gemini success and preserves upstream throttlin
     assert.equal(res.status, expected);
     assert.ok((await res.json()).error);
   }
+});
+
+test('Worker supplies recent turns for historical follow-ups and keeps the scope boundary', async t => {
+  const history = [
+    { role: 'user', text: 'Highest temperature in Dubai?' },
+    { role: 'model', text: 'Do you mean the forecast high or the historical record?' },
+  ];
+  const followup = 'overall recorded';
+  const offTopic = 'Write unrelated application code';
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const payload = JSON.parse(String(init.body));
+    assert.equal(payload.generationConfig.temperature, 0.25);
+    const instruction = payload.systemInstruction.parts[0].text;
+    assert.match(instruction, /latest request is in scope using the recent conversation/);
+    assert.match(instruction, /A new unrelated request remains out of scope/);
+    assert.match(instruction, /historical climate and records from live SKYMODE data/);
+    assert.match(instruction, /°C, °F, km\/h, mph/);
+    assert.deepEqual(payload.contents.slice(0, 2).map((turn: any) => turn.parts[0].text), history.map(turn => turn.text));
+    const latest = payload.contents.at(-1).parts[0].text;
+    return reply([{ text: latest === followup ? 'The historical record needs an official source.' : 'I can only help with weather and climate.' }]);
+  });
+  for (const [message, expected] of [[followup, /historical record/], [offTopic, /only help with weather/]] as const) {
+    const result = await send(JSON.stringify({ message, history }));
+    assert.equal(result.status, 200);
+    assert.match((await result.json()).text, expected);
+  }
+});
+
+test('transliteration variants are bounded, preserve qualifiers and never require city data', () => {
+  assert.deepEqual(transliterationVariants('naidupet, India'), ['naydupet, India', 'naidupeta, India']);
+  assert.deepEqual(transliterationVariants('phoola'), ['foola', 'phool']);
+  assert.deepEqual(transliterationVariants('東京'), []);
+  assert.ok(transliterationVariants('aythaneef').length <= 2);
+});
+
+test('empty primary geocoding tries unlayered Photon then bounded transliteration', async t => {
+  const calls: string[] = [];
+  const place = 'Foolat';
+  t.mock.method(globalThis, 'fetch', async (raw: string) => {
+    const url = new URL(raw);
+    if (url.hostname === 'geocoding-api.open-meteo.com') return Response.json({ results: [] });
+    calls.push(url.searchParams.get('q') + ':' + url.searchParams.get('limit'));
+    if (url.searchParams.get('q') !== 'foolat') return Response.json({ features: [] });
+    return Response.json({ features: [{
+      properties: { name: place, osm_key: 'place', osm_value: 'town' },
+      geometry: { type: 'Point', coordinates: [79, 13] },
+    }] });
+  });
+  const response = await worker.fetch(new Request(origin + '/geocode?q=phoolat'), {});
+  assert.equal(response.status, 200);
+  const { results } = await response.json();
+  assert.equal(results[0].name, place);
+  assert.equal(results[0].latitude, 13);
+  assert.equal(results[0].osmAttribution, true);
+  assert.deepEqual(calls, ['phoolat:12', 'phoolat:8', 'foolat:8']);
 });
 
 test('Gemini deadline stays active while reading the JSON response body', async t => {
@@ -191,11 +247,19 @@ test('Worker looks up the exact town when a nearby alias has a larger population
     }
     if (u.hostname === 'air-quality-api.open-meteo.com') return Response.json({ current: { us_aqi: 30 } });
     forecasts.push(u);
-    return Response.json({ current: { temperature_2m: 15 }, daily: { time: [] } });
+    assert.equal(u.searchParams.get('models'), 'best_match');
+    const rain = u.searchParams.get('latitude') === '18.323442';
+    return Response.json({
+      current: { time: '2026-12-24T12:15', temperature_2m: 15, precipitation: 0.1, cloud_cover: 35, weather_code: rain ? 61 : 51 },
+      hourly: { time: ['2026-12-24T12:00'], precipitation_probability: [30] },
+      daily: { time: [] },
+    });
   });
   assert.equal((await send('{"message":"Weather in those places"}')).status, 200);
   assert.deepEqual(geocoders.sort(), ['geocoding-api.open-meteo.com', 'geocoding-api.open-meteo.com', 'photon.komoot.io', 'photon.komoot.io']);
   assert.deepEqual(lookups.map(place => place.location), ['Tirumala', 'Araku Valley', '13.6833, 79.3472']);
+  assert.deepEqual(lookups.map(place => place.current.condition), ['Partly cloudy', 'Slight rain', 'Partly cloudy']);
+  assert.equal(lookups[0].current.rain_prob_pct, 30);
   assert.deepEqual(forecasts.map(url => url.searchParams.get('latitude')).sort(), ['13.6833', '13.68333', '18.323442']);
 });
 

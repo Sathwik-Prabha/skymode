@@ -101,6 +101,7 @@ export async function fetchWeatherAndAqi(
     longitude: String(location.longitude),
     timezone: 'auto',
     forecast_days: '7',
+    models: 'best_match',
     current: [
       'temperature_2m',
       'relative_humidity_2m',

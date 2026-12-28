@@ -213,7 +213,7 @@ test('trace drizzle uses cloud cover for the hero, Now and future hours without 
 
 test('drizzle at either threshold and other wet weather codes stay intact', () => {
   for (const [code, probability, mm] of [
-    [51, 15, 0.1], [53, 1, 0.2], [55, 90, 1], [56, 1, 0], [61, 0, 0], [80, 1, 0.1], [95, 0, 0],
+    [51, 40, 0.1], [51, 1, 0.2], [53, 1, 0.2], [55, 90, 1], [56, 1, 0], [61, 0, 0], [80, 1, 0.1], [95, 0, 0],
   ]) {
     const payload = makeSampleForecast();
     payload.current.weather_code = code;
@@ -233,8 +233,7 @@ test('missing evidence or a probability from another hour cannot suppress drizzl
   const payload = makeSampleForecast();
   payload.current.weather_code = 51;
   payload.hourly.weather_code.fill(51);
-  for (const overrides of [{ precipitation: null }, { cloud_cover: null }, { time: '2026-11-21T23:15' },
-    { precipitation_probability: 15 }]) {
+  for (const overrides of [{ precipitation: null }, { cloud_cover: null }, { time: '2026-11-21T23:15' }]) {
     const bundle = normalizeOpenMeteoWeather({
       ...payload, current: { ...payload.current, ...overrides },
     }, null, SAMPLE_LOC);
@@ -243,6 +242,20 @@ test('missing evidence or a probability from another hour cannot suppress drizzl
     assert.ok(bundle.hourly.every(hour => hour.weatherCode === 51));
   }
   assert.equal(normalizeOpenMeteoWeather({ current: payload.current }, null, SAMPLE_LOC).current.weatherCode, 51);
+});
+
+test('current light drizzle uses all four cloud categories below 40% without altering rain chance', () => {
+  for (const [cloudCover, code] of [[0, 0], [10, 1], [25, 2], [65, 3]]) {
+    const payload = makeSampleForecast();
+    Object.assign(payload.current, { weather_code: 51, precipitation: 0.1, cloud_cover: cloudCover });
+    payload.hourly.precipitation_probability.fill(39);
+    payload.hourly.weather_code.fill(51);
+    const bundle = normalizeOpenMeteoWeather(payload, null, SAMPLE_LOC);
+    assert.equal(bundle.current.weatherCode, code);
+    assert.equal(bundle.hourly[0].weatherCode, code);
+    assert.equal(bundle.hourly[1].weatherCode, 51);
+    assert.equal(bundle.current.precipitationProbability, 39);
+  }
 });
 
 test('normalizeOpenMeteoWeather rejects malformed payloads and handles missing optional fields', () => {

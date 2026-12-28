@@ -20,6 +20,7 @@ import type {
   WeatherConditionInfo,
   WindUnit,
 } from '../types/weather';
+import { reconcileCurrentLightDrizzle } from './currentCondition';
 
 // --- Unit Conversions ---
 
@@ -773,10 +774,17 @@ export function normalizeOpenMeteoWeather(
     cloudCoverPct: nonnegative(currentRaw.cloud_cover, 100),
     visibilityMeters: matchedHour?.visibilityMeters ?? null,
     uvIndex: matchedHour?.uvIndex ?? null,
-    precipitationProbability: nonnegative(currentRaw.precipitation_probability, 100) ??
-      (matchedCurrentHourExactly ? matchedHour?.precipitationProbability ?? null : null),
+    precipitationProbability: (matchedCurrentHourExactly ? matchedHour?.precipitationProbability : null) ??
+      nonnegative(currentRaw.precipitation_probability, 100),
   };
-  current.weatherCode = reconcileWeatherCode(current);
+  current.weatherCode = current.weatherCode === 51
+    ? reconcileCurrentLightDrizzle(
+        current.weatherCode,
+        current.precipitationMm,
+        matchedCurrentHourExactly ? matchedHour?.precipitationProbability : null,
+        current.cloudCoverPct,
+      )
+    : reconcileWeatherCode(current);
 
   // Anchor the "Now" (index 0) slot to Open-Meteo's live 15-minute `current` reading while preserving
   // hourly-only metrics (precip probability, UV, visibility) and keeping future hourly forecast points untouched.

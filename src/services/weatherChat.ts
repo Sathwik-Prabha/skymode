@@ -77,6 +77,7 @@ async function requestWeatherChat({
   });
 
   if (!res.ok) {
+    if (res.status === 429) throw new Error('Too many requests — please wait a moment.');
     let errorMessage = `Weather assistant request failed (${res.status}).`;
     try {
       const errBody = (await res.json()) as { error?: string };

@@ -263,6 +263,36 @@ export function geocodingUrls(query: string) {
   return { openMeteo: openMeteo.href, photon: photon.href };
 }
 
+export function transliterationVariants(query: string): string[] {
+  const [place, ...qualifiers] = normalizeQuery(query).split(', ');
+  const name = normalizePlaceName(place);
+  if (!/^[a-z][a-z '-]{2,}$/i.test(name)) return [];
+
+  const equivalent: Record<string, string> = { ai: 'ay', ay: 'ai', th: 't', t: 'th', ph: 'f', f: 'ph', ee: 'i', i: 'ee', oo: 'u', u: 'oo' };
+  const cluster = /ai|ay|th|ph|ee|oo|[tfiu]/g;
+  const alternates = Array.from(name.matchAll(cluster)).map(hit =>
+    name.slice(0, hit.index) + equivalent[hit[0]] + name.slice(hit.index + hit[0].length)
+  );
+  const ending = name.endsWith('a') ? name.slice(0, -1) : /[b-df-hj-np-tv-z]$/.test(name) ? name + 'a' : '';
+  return [...new Set([alternates[0], ending, ...alternates.slice(1)])]
+    .filter(value => value && value !== name)
+    .slice(0, 2)
+    .map(value => normalizeQuery([value, ...qualifiers].join(', ')));
+}
+
+export async function searchPhotonFallback(
+  query: string,
+  fetchJson: (url: string) => Promise<unknown>,
+): Promise<GeoLocation[]> {
+  for (const spelling of [query, ...transliterationVariants(query)]) {
+    const url = new URL('https://photon.komoot.io/api/');
+    url.search = new URLSearchParams({ q: spelling, limit: '8', lang: 'en' }).toString();
+    const ranked = rankAndDedupeLocations(photonLocations(await fetchJson(url.href)), spelling);
+    if (ranked.length) return ranked;
+  }
+  return [];
+}
+
 export async function searchPlaceProviders(
   query: string,
   fetchJson: (url: string) => Promise<unknown>,

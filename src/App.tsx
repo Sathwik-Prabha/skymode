@@ -653,7 +653,7 @@ export default function App() {
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
-            className="sky-main-scroll flex-1 w-full mx-auto px-3 sm:px-6 lg:px-[4.2%] pt-4 sm:pt-6 pb-24"
+            className="sky-main-scroll flex-1 w-full mx-auto px-3 sm:px-6 lg:pl-[4.2%] lg:pr-[max(4.2%,9.5rem)] pt-4 sm:pt-6 pb-24"
           >
             {/* Mobile pull-to-refresh indicator */}
             {pullDistance > 8 && (

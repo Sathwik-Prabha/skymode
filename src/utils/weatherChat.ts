@@ -232,6 +232,8 @@ export function buildWeatherSystemInstruction(weatherContext: string): string {
     'Role & guidelines:',
     '- Answer questions about current weather, hourly/7-day forecasts, severe weather alerts, air quality, UV safety, clothing/layering, travel timing, and outdoor planning.',
     '- Ground answers about the active city in the supplied SKYMODE telemetry. Match the user\'s preferred units for model readings and forecasts.',
+    '- Interpret short follow-ups using recent conversation. Answer historical weather and climate questions as historical context, separate from the live forecast. Say when an official record cannot be verified. Decline new unrelated requests even after a weather discussion.',
+    '- Reply in the user’s language and use the standard unit symbols °C, °F, km/h, mph, mm, and %.',
     '- For official alerts, quote wind speeds, ranges, and gusts with their original numbers and units exactly as written in the bulletin. Never convert, relabel, or add equivalents, even when user preferences differ. If a value or its unit is missing or unclear, omit the numeric wind detail and refer to the official bulletin.',
     '- When explaining weather alerts or advisories, clearly distinguish between official government warnings (NOAA/NWS) and model-derived forecast advisories (Open-Meteo), summarize timing and severity, and give clear, actionable safety precautions.',
     '- Only report no active official alerts when the official feed was checked and reported none for the city being discussed. If official status is unsupported, unavailable, or missing, say you cannot verify active official warnings and direct the user to the local weather authority.',
@@ -284,13 +286,37 @@ function safeMarkdownHref(destination: string): string | undefined {
   }
 }
 
+function appendBareLinks(runs: SafeInlineRun[], text: string, bold: boolean) {
+  const urls = /\bhttps?:\/\/[^\s<>"']+/gi;
+  let end = 0;
+  for (const match of text.matchAll(urls)) {
+    const raw = match[0];
+    let link = raw.replace(/[.,!?;:]+$/, '');
+    let balance = 0;
+    for (const character of link) {
+      if (character === '(') balance++;
+      if (character === ')') balance--;
+    }
+    while (balance < 0 && link.endsWith(')')) {
+      link = link.slice(0, -1);
+      balance++;
+    }
+    const href = safeMarkdownHref(link);
+    if (!href) continue;
+    if (end < match.index) runs.push({ text: text.slice(end, match.index), bold });
+    runs.push({ text: link, bold, href });
+    end = match.index + link.length;
+  }
+  if (end < text.length) runs.push({ text: text.slice(end), bold });
+}
+
 function parseInline(line: string, bold = false): SafeInlineRun[] {
   const runs: SafeInlineRun[] = [];
   const tokens = /\[([^\[\]]+)\]\((<[^<>\s]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[ \t]+(?:"[^"]*"|'[^']*'))?\)|\*\*([^*]+)\*\*/g;
   let lastIdx = 0;
   for (const match of line.matchAll(tokens)) {
     if (match.index > lastIdx) {
-      runs.push({ text: line.slice(lastIdx, match.index), bold });
+      appendBareLinks(runs, line.slice(lastIdx, match.index), bold);
     }
     if (match[2]) {
       const destination = match[2].replace(/^<|>$/g, '');
@@ -307,7 +333,7 @@ function parseInline(line: string, bold = false): SafeInlineRun[] {
   }
 
   if (lastIdx < line.length) {
-    runs.push({ text: line.slice(lastIdx), bold });
+    appendBareLinks(runs, line.slice(lastIdx), bold);
   }
 
   return runs;

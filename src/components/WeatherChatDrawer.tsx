@@ -119,7 +119,7 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
   const [streaming, setStreaming] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const [failedUserMessage, setFailedUserMessage] = useState<WeatherChatMessage | null>(null);
 
   const sendingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -202,17 +202,17 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
   }, []);
 
   const sendMessage = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, retry?: WeatherChatMessage) => {
       const trimmed = rawText.trim().slice(0, MAX_CHAT_MESSAGE_CHARS);
       if (!trimmed || streaming || sendingRef.current) return;
       sendingRef.current = true;
 
       setErrorMessage(null);
-      setLastFailedPrompt(null);
+      setFailedUserMessage(null);
       setInput('');
 
-      const historyBefore = messages;
-      const userMsg: WeatherChatMessage = {
+      const historyBefore = retry ? messages.filter(m => m.id !== retry.id) : messages;
+      const userMsg: WeatherChatMessage = retry ?? {
         id: makeMessageId('user'),
         role: 'user',
         text: trimmed,
@@ -227,7 +227,9 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
         mode,
       };
 
-      setMessages((prev) => [...prev, userMsg, assistantPlaceholder]);
+      setMessages((prev) => retry
+        ? [...prev.map(m => m.id === retry.id ? { ...m, error: undefined } : m), assistantPlaceholder]
+        : [...prev, userMsg, assistantPlaceholder]);
       setStreaming(true);
       setStreamingMessageId(assistantId);
 
@@ -261,14 +263,15 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
           );
         }
       } catch (err: unknown) {
-        setMessages((prev) => prev.filter((m) => m.id !== assistantId));
+        setMessages((prev) => prev.filter(m => m.id !== assistantId)
+          .map(m => m.id === userMsg.id ? { ...m, error: true } : m));
         if (controller.signal.aborted) return;
         const msg =
           err instanceof Error && err.message
             ? err.message
             : 'Unable to reach the weather assistant right now.';
         setErrorMessage(msg);
-        setLastFailedPrompt(trimmed);
+        setFailedUserMessage(userMsg);
       } finally {
         if (abortRef.current === controller) {
           sendingRef.current = false;
@@ -283,7 +286,7 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
 
   // If opened from an alert banner ("Ask Weather AI"), automatically send the queued alert prompt
   useEffect(() => {
-    if (!open || !queuedPrompt || streaming) return;
+    if (!open || !queuedPrompt || streaming || sendingRef.current) return;
     const promptToRun = queuedPrompt;
     onConsumeQueuedPrompt();
     void sendMessage(promptToRun);
@@ -296,7 +299,7 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
     setStreaming(false);
     setStreamingMessageId(null);
     setErrorMessage(null);
-    setLastFailedPrompt(null);
+    setFailedUserMessage(null);
     setMessages([]);
     try {
       window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
@@ -466,10 +469,11 @@ export const WeatherChatDrawer: React.FC<WeatherChatDrawerProps> = ({
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-300" aria-hidden="true" />
                 <p className="leading-relaxed">{errorMessage}</p>
               </div>
-              {lastFailedPrompt && (
+              {failedUserMessage && (
                 <button
                   type="button"
-                  onClick={() => void sendMessage(lastFailedPrompt)}
+                  disabled={streaming}
+                  onClick={() => void sendMessage(failedUserMessage.text, failedUserMessage)}
                   className="inline-flex items-center gap-1.5 font-semibold text-rose-800 dark:text-rose-200 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 rounded px-1"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />

@@ -47,6 +47,11 @@ test('truncation, negative completion and server failures reject the response', 
   }
 });
 
+test('rate limiting uses a clear retry message regardless of upstream copy', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'Limit exceeded' }, { status: 429 }));
+  await assert.rejects(streamWeatherChat(params), { message: 'Too many requests — please wait a moment.' });
+});
+
 test('timeout and manual stop cancel a pending chat request', async t => {
   t.mock.method(globalThis, 'fetch', (_url: string, { signal }: { signal: AbortSignal }) =>
     new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))));
